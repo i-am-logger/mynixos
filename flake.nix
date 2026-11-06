@@ -414,6 +414,12 @@
         vm-audit-rules = import ./tests/vm-audit-rules.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # /etc/machine-id survives a reboot on a tmpfs root, and a running host
+        # keeps its id at its first switch:
+        #   nix build .#tests.<system>.vm-machine-id -L
+        vm-machine-id = import ./tests/vm-machine-id.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

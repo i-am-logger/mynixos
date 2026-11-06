@@ -191,28 +191,37 @@ in
       # /etc/machine-id is already a regular file -- the one systemd made at
       # boot -- and impermanence refuses to replace a non-empty file ("A file
       # already exists"), failing its persist unit on every switch until the
-      # next boot. When the persisted copy holds the SAME id, bind it over the
-      # live file: nothing is removed, impermanence finds the mount and keeps
-      # it, and the running system's id does not change. A different id is
-      # left alone: swapping a machine's identity under a running systemd is
-      # a reboot's business, not a switch's.
+      # next boot. With no persisted copy yet, the running id becomes the
+      # persisted one; when the persisted copy holds the SAME id, bind it over
+      # the live file: nothing is removed, impermanence finds the mount and
+      # keeps it, and the running system's id does not change. A different id
+      # is left alone: swapping a machine's identity under a running systemd
+      # is a reboot's business, not a switch's. With no id yet, as at boot,
+      # this does nothing.
       {
         machineIdAdopt = {
           text = ''
             _live=/etc/machine-id
             _kept=${escapeShellArg "${persistPath}/etc/machine-id"}
-            if [ -f "$_live" ] && [ ! -L "$_live" ] && [ -s "$_kept" ] \
-              && ! ${pkgs.util-linux}/bin/findmnt "$_live" >/dev/null \
-              && ${pkgs.diffutils}/bin/cmp -s "$_live" "$_kept"; then
-              ${pkgs.util-linux}/bin/mount -o bind "$_kept" "$_live"
-              # A switch before this one left the persist unit failed; with
-              # the mount in place it has nothing left to do, so clear it.
-              # Before systemd runs (at boot) this is a no-op.
-              ${config.systemd.package}/bin/systemctl reset-failed \
-                ${escapeShellArg "persist-${utils.escapeSystemdPath "${persistPath}/etc/machine-id"}.service"} 2>/dev/null || true
+            if [ -f "$_live" ] && [ ! -L "$_live" ] && [ -s "$_live" ] \
+              && ! ${pkgs.util-linux}/bin/findmnt "$_live" >/dev/null; then
+              if [ ! -e "$_kept" ]; then
+                ${pkgs.coreutils}/bin/install -D -m 0444 "$_live" "$_kept"
+              fi
+              if ${pkgs.diffutils}/bin/cmp -s "$_live" "$_kept"; then
+                ${pkgs.util-linux}/bin/mount -o bind "$_kept" "$_live"
+                # A switch before this one left the persist unit failed; with
+                # the mount in place it has nothing left to do, so clear it.
+                # Before systemd runs (at boot) this is a no-op.
+                ${config.systemd.package}/bin/systemctl reset-failed \
+                  ${escapeShellArg "persist-${utils.escapeSystemdPath "${persistPath}/etc/machine-id"}.service"} 2>/dev/null || true
+              fi
             fi
           '';
-          deps = [ "specialfs" ];
+          deps = [
+            "specialfs"
+            "createPersistentStorageDirs"
+          ];
         };
         # Before impermanence's own pass over its files at activation.
         persist-files.deps = [ "machineIdAdopt" ];
