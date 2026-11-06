@@ -96,8 +96,11 @@ pkgs.testers.runNixOSTest {
 
     with subtest("a running host switching to the persisted id keeps its own"):
         # A host that has run without the id persisted: a plain file on the
-        # tmpfs root holds an id, and /persist holds none.
+        # tmpfs root holds an id, /persist holds none, and impermanence's unit
+        # for the file has never run.
+        unit = "persist-persist-etc-machine\\x2did.service"
         machine.succeed(
+            f"systemctl stop '{unit}'",
             "while findmnt /etc/machine-id >/dev/null; do umount /etc/machine-id; done",
             "rm /persist/etc/machine-id",
             "systemd-id128 new > /etc/machine-id",
@@ -110,6 +113,10 @@ pkgs.testers.runNixOSTest {
         assert machine.succeed("cat /persist/etc/machine-id").strip() == running, \
             "the running id did not reach /persist"
         machine.succeed("findmnt /etc/machine-id")
+
+        # The unit the switch brings in finds the id already in place.
+        machine.succeed(f"systemctl start '{unit}'")
+        assert machine_id() == running, "impermanence's unit replaced the running id"
 
         reboot()
         assert machine_id() == running, "the adopted id did not survive a reboot"
