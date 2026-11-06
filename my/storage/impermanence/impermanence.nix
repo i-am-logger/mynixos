@@ -150,6 +150,17 @@ in
       );
     };
 
+    # systemd-machine-id-commit writes an id that systemd holds on a tmpfs
+    # mounted over /etc/machine-id into the file beneath, and fails on anything
+    # else. impermanence runs it on a first boot only, but a boot that began
+    # without a persisted id is a first boot to its end, and once the
+    # persisted id is bound in place the unit would fail at every switch
+    # until the next reboot. It runs only while there is something to commit.
+    systemd.services.systemd-machine-id-commit.serviceConfig.ExecCondition =
+      pkgs.writeShellScript "machine-id-on-tmpfs" ''
+        [ "$(${pkgs.coreutils}/bin/stat -f -c %T /etc/machine-id)" = tmpfs ]
+      '';
+
     # Optional: Clone NixOS config on first boot
     system.activationScripts = mkMerge [
       (mkIf (cfg.cloneFlakeRepo != null) {
