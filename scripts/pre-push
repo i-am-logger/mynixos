@@ -46,11 +46,13 @@ while read -r _local_ref sha _remote_ref _remote_sha; do
     echo "pre-push: refused, a package does not build at $short. Fix forward, then push." >&2
     exit 1
   fi
-  # The commit's own checks, on its export (PP1b). The log's first line is the
-  # command, so a log names exactly what it checked.
+  # The commit's own checks (PP1b), read from git at that exact commit: a
+  # path: export has no .git, and checks.pre-commit's treefmt then fails on
+  # it. The log's first line is the command, so a log names what it checked.
   log="$exports/$sha.check.log"
+  flakeref="git+file://$top?rev=$sha"
   echo "pre-push: nix flake check at $short (log $log) ..." >&2
-  if ! { echo "nix flake check path:$tree"; nix flake check "path:$tree" 2>&1; } > "$log"; then
+  if ! { echo "nix flake check $flakeref"; nix flake check "$flakeref" 2>&1; } > "$log"; then
     echo "pre-push: refused, nix flake check fails at $short (log $log). Fix forward, then push." >&2
     exit 1
   fi
