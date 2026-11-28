@@ -57,9 +57,18 @@ grep -q "path:$checked " "$scratch/nix.log" ||
 # PP1b: the pushed commit's own flake check runs, at that exact commit, and
 # leaves a per-sha log whose first line is the command it ran.
 grep -q "^flake check git+file://$top?rev=$sha$" "$scratch/nix.log" ||
-  { echo "FAIL: no nix flake check of the pushed commit"; exit 1; }
+  {
+    echo "FAIL: no nix flake check of the pushed commit"
+    exit 1
+  }
 log="$scratch/exports/$sha.check.log"
-[ -f "$log" ] || { echo "FAIL: no per-sha flake check log ($log)"; exit 1; }
+[ -f "$log" ] || {
+  echo "FAIL: no per-sha flake check log ($log)"
+  exit 1
+}
 head -1 "$log" | grep -q "nix flake check git+file://$top?rev=$sha" ||
-  { echo "FAIL: the log's first line is not the command: $(head -1 "$log")"; exit 1; }
+  {
+    echo "FAIL: the log's first line is not the command: $(head -1 "$log")"
+    exit 1
+  }
 echo "PASS: pre-push-hook"
