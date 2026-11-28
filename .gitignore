@@ -30,3 +30,6 @@ devenv.local.yaml
 # Backup files
 *.backup
 *.bak
+
+# Vendor manuals are never committed (decisions/0006): ignored by exact path.
+/my/hardware/motherboards/gigabyte/trx50-aero-d/mb_manual_trx50-aero-d_1004_e.pdf
