@@ -38,7 +38,6 @@ pkgs.testers.runNixOSTest {
 
     boot = {
       loader.grub.enable = false;
-      initrd.systemd.enable = true;
       # Every boot counts as a first boot, as one that began without a
       # persisted id does to its end, so systemd-machine-id-commit meets the
       # persisted id at every boot and switch.
