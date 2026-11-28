@@ -46,6 +46,14 @@ while read -r _local_ref sha _remote_ref _remote_sha; do
     echo "pre-push: refused, a package does not build at $short. Fix forward, then push." >&2
     exit 1
   fi
+  # The commit's own checks, on its export (PP1b). The log's first line is the
+  # command, so a log names exactly what it checked.
+  log="$exports/$sha.check.log"
+  echo "pre-push: nix flake check at $short (log $log) ..." >&2
+  if ! { echo "nix flake check path:$tree"; nix flake check "path:$tree" 2>&1; } > "$log"; then
+    echo "pre-push: refused, nix flake check fails at $short (log $log). Fix forward, then push." >&2
+    exit 1
+  fi
   echo "pre-push: evaluating ads-dev1, yoga, skyspy-dev, aether5d-dev against $short ..." >&2
   if ! bash "$guard" "$tree" >&2; then
     echo "pre-push: refused, a host does not evaluate at $short. Fix forward, then push." >&2

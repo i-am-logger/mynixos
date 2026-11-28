@@ -54,4 +54,12 @@ grep -q "path:$checked " "$scratch/nix.log" ||
     echo "FAIL: ads-dev1 was not built from the pushed commit"
     exit 1
   }
+# PP1b: the pushed commit's own flake check runs, on its export, and leaves a
+# per-sha log whose first line is the command it ran.
+grep -q "^flake check path:$checked" "$scratch/nix.log" ||
+  { echo "FAIL: no nix flake check of the pushed commit's export"; exit 1; }
+log="$scratch/exports/$sha.check.log"
+[ -f "$log" ] || { echo "FAIL: no per-sha flake check log ($log)"; exit 1; }
+head -1 "$log" | grep -q "nix flake check path:$checked" ||
+  { echo "FAIL: the log's first line is not the command: $(head -1 "$log")"; exit 1; }
 echo "PASS: pre-push-hook"
