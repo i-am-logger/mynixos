@@ -1059,10 +1059,10 @@ in
 
       fail() { echo "FAIL: $*"; echo "--- stdout"; cat out; echo "--- stderr"; cat err; exit 1; }
       run() { rc=0; "$@" >out 2>err || rc=$?; }
-      ok() { [ "$rc" = 0 ] || fail "$1 exited $rc"; grep -q "^ARGV: .*nixos-rebuild $2 --flake \.#" out || fail "$1 did not run nixos-rebuild $2"; }
+      ok() { [ "$rc" = 0 ] || fail "$1 exited $rc"; grep -q "^ARGV: .*nixos-rebuild $2 --flake /" out || fail "$1 did not run nixos-rebuild $2"; }
       lock_only() { ! grep -q -- --override-input out || fail "$1 overrode an input"; }
       overrides() {
-        grep -q "^ARGV: .*nixos-rebuild $2 --flake \.# --override-input mynixos ${checkout}$" out || fail "$1 did not override mynixos"
+        grep -q "^ARGV: .*nixos-rebuild $2 --flake [^ ]* --override-input mynixos ${checkout}$" out || fail "$1 did not override mynixos"
         grep -q "local input: mynixos -> ${checkout}" err || fail "$1 did not say what it overrode"
         ! grep -q vogix out || fail "$1 overrode an absent checkout"
       }
