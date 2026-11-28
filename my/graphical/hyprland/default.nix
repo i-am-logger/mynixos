@@ -739,6 +739,9 @@ in
               # env below. No hyprcursor: nixpkgs has no hyprcursor build of
               # it, and Hyprland renders the XCursor theme instead.
               home.pointerCursor = {
+                # Explicit: home-manager no longer turns it on from the set
+                # attributes alone.
+                enable = mkDefault true;
                 package = mkDefault pkgs.bibata-cursors;
                 name = mkDefault cursorName;
                 size = mkDefault cursorSize;

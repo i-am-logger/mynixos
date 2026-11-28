@@ -26,7 +26,8 @@ in
       alsa.enable = true;
       alsa.support32Bit = true;
       pulse.enable = true;
-      jack.enable = true;
+      # No jack.enable: nixpkgs deprecated it (it puts libjack on every
+      # process's LD_LIBRARY_PATH). A JACK app runs as `pw-jack <app>`.
       wireplumber.enable = true;
     };
 
@@ -39,6 +40,7 @@ in
 
     # Audio utilities
     environment.systemPackages = with pkgs; [
+      pipewire.jack # pw-jack, to run a JACK app against PipeWire
       # Not alsa-tools: its fltk GUIs pin the whole gcc toolchain (1.3 GiB).
       alsa-utils
     ];

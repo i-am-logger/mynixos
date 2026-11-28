@@ -73,7 +73,7 @@ in
             else if isRocm then pkgs.ollama-rocm
             else pkgs.ollama;
           home = "/var/lib/ollama";
-          models = "/var/lib/ollama/models";
+          modelsDir = "/var/lib/ollama/models";
           loadModels = cfg.ollama.models;
         };
 

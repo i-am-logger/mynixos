@@ -3346,6 +3346,8 @@ in
         none = bad: list: !(lib.any (n: lib.elem n bad) list);
       in
       {
+        # IV95: nixpkgs renamed services.ollama.models to modelsDir.
+        noOllamaRename = !(lib.any (lib.hasInfix "services.ollama.models") config.warnings);
         systemHasNoDevTools = none [ "alsa-tools" "hipify" "rocm-runtime" "rocm-device-libs" "minikube" "opencv" ] sys;
         helixHasNoToolchainServers = none [ "clang-tools" "lldb" "rust-analyzer" "cmake-language-server" "tree-sitter" ] hm;
         # Everything development: language servers, formatters, copilot,

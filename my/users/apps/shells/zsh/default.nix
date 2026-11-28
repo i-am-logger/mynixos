@@ -15,10 +15,13 @@
       };
     };
   };
-  home = { cfg, lib, ... }:
+  home = { cfg, lib, config, name, ... }:
     {
       programs.zsh = {
         enable = true;
+        # Stated, so home-manager's coming default (~/.config/zsh with xdg on
+        # stateVersion 26.05) doesn't move the files: home, as today.
+        dotDir = lib.mkDefault config.users.users.${name}.home;
 
         autosuggestion.enable = lib.mkDefault true;
         syntaxHighlighting.enable = lib.mkDefault true;
