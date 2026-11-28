@@ -6,13 +6,13 @@
 
     # Partition management
     disko = {
-      url = "github:nix-community/disko";
+      url = "github:nix-community/disko/1dd30c29c88d99ce295f15e27f93c49bc5fbae07"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Tmpfs persistence
     impermanence = {
-      url = "github:nix-community/impermanence";
+      url = "github:nix-community/impermanence/fa627f4c8b8e92f58f58a73d99ee4e1304e64eb2"; # no tag on the locked commit (rule 10)
       inputs = {
         nixpkgs.follows = "nixpkgs";
         home-manager.follows = "home-manager";
@@ -54,17 +54,17 @@
     # not ours: baud builds with a pinned nightly rustc from its own
     # rust-overlay, and following our nixpkgs would move that toolchain under
     # it. Pinned to the public repository's master by the lock.
-    baud.url = "github:baud-terminal/baud";
+    baud.url = "github:baud-terminal/baud/7fd783092e2fdec2cb229848b5aa0f4be79ddc78"; # no tag on the locked commit (rule 10)
 
     # Monochromatic screen overlay for Hyprland
     hypr-vogix = {
-      url = "github:i-am-logger/hypr-vogix";
+      url = "github:i-am-logger/hypr-vogix/4bcbb95186432d76bf8d701c83f9ddec3e7c4710"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Secure boot
     lanzaboote = {
-      url = "github:nix-community/lanzaboote";
+      url = "github:nix-community/lanzaboote/69c7f74b872aae4f360bdd0050106e0fddfed7aa"; # no tag on the locked commit (rule 10)
       inputs = {
         nixpkgs.follows = "nixpkgs";
         pre-commit.inputs.nixpkgs.follows = "nixpkgs";
@@ -79,29 +79,29 @@
     # darwin-manual build passes flags that move between releases), so this
     # follows our nixpkgs rather than pinning independently.
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin";
+      url = "github:nix-darwin/nix-darwin/ff0e21a414d4547183396da1b44a66f2577b65e9"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Homebrew, installed and pinned declaratively. nix-darwin's `homebrew.*`
     # module only writes a Brewfile and runs `brew bundle` — it does NOT install
     # Homebrew, so this is what makes that module usable at all.
-    nix-homebrew.url = "github:zhaofengli/nix-homebrew";
+    nix-homebrew.url = "github:zhaofengli/nix-homebrew/52bc87da3f30c2261a6d1cfef3c892097b53daeb"; # no tag on the locked commit (rule 10)
 
     # Secrets management
     sops-nix = {
-      url = "github:Mic92/sops-nix";
+      url = "github:Mic92/sops-nix/11e5885d241743ff0193465d533b20e754bc3ce0"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Development tooling
     treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
+      url = "github:numtide/treefmt-nix/0d6d739a833ba9a9c93034862e4a7b061a062a1c"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     git-hooks = {
-      url = "github:cachix/git-hooks.nix";
+      url = "github:cachix/git-hooks.nix/204b6977e00caac19e2313015a598543ca7be150"; # no tag on the locked commit (rule 10)
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };

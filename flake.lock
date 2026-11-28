@@ -18,6 +18,7 @@
       "original": {
         "owner": "baud-terminal",
         "repo": "baud",
+        "rev": "7fd783092e2fdec2cb229848b5aa0f4be79ddc78",
         "type": "github"
       }
     },
@@ -121,6 +122,7 @@
       "original": {
         "owner": "nix-community",
         "repo": "disko",
+        "rev": "1dd30c29c88d99ce295f15e27f93c49bc5fbae07",
         "type": "github"
       }
     },
@@ -229,6 +231,7 @@
       "original": {
         "owner": "cachix",
         "repo": "git-hooks.nix",
+        "rev": "204b6977e00caac19e2313015a598543ca7be150",
         "type": "github"
       }
     },
@@ -270,6 +273,7 @@
       "original": {
         "owner": "i-am-logger",
         "repo": "hypr-vogix",
+        "rev": "4bcbb95186432d76bf8d701c83f9ddec3e7c4710",
         "type": "github"
       }
     },
@@ -293,6 +297,7 @@
       "original": {
         "owner": "nix-community",
         "repo": "impermanence",
+        "rev": "fa627f4c8b8e92f58f58a73d99ee4e1304e64eb2",
         "type": "github"
       }
     },
@@ -332,6 +337,7 @@
       "original": {
         "owner": "nix-community",
         "repo": "lanzaboote",
+        "rev": "69c7f74b872aae4f360bdd0050106e0fddfed7aa",
         "type": "github"
       }
     },
@@ -415,6 +421,7 @@
       "original": {
         "owner": "nix-darwin",
         "repo": "nix-darwin",
+        "rev": "ff0e21a414d4547183396da1b44a66f2577b65e9",
         "type": "github"
       }
     },
@@ -433,6 +440,7 @@
       "original": {
         "owner": "zhaofengli",
         "repo": "nix-homebrew",
+        "rev": "52bc87da3f30c2261a6d1cfef3c892097b53daeb",
         "type": "github"
       }
     },
@@ -625,6 +633,7 @@
       "original": {
         "owner": "Mic92",
         "repo": "sops-nix",
+        "rev": "11e5885d241743ff0193465d533b20e754bc3ce0",
         "type": "github"
       }
     },
@@ -661,6 +670,7 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "rev": "0d6d739a833ba9a9c93034862e4a7b061a062a1c",
         "type": "github"
       }
     },
