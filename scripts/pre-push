@@ -3,7 +3,7 @@
 # and every real host evaluates (be8c767 passed mynixos's own checks, broke all
 # four hosts' evaluation, and qobine stopped compiling), and ads-dev1 builds.
 #
-# It checks each commit being pushed, read from the refs git hands it on
+# It checks every commit a push adds (PP1c), read from the refs git hands it on
 # stdin, not the working tree: the shared checkout holds other sessions'
 # uncommitted work, and `git push origin <sha>:master` pushes a commit that
 # isn't HEAD (PP1). Each commit is exported with `git archive` into
@@ -27,15 +27,15 @@ if [ -z "$guard" ]; then
   exit 1
 fi
 
-checked=0
-while read -r _local_ref sha _remote_ref _remote_sha; do
-  [ "$sha" = "$zero" ] && continue # a delete: nothing to check
+# One commit's checks, on its own export (and its flake check from git).
+check_commit() {
+  local sha=$1 tree log flakeref short
   tree="$exports/$sha"
   if [ ! -f "$tree/.exported" ]; then
     rm -rf "$tree" && mkdir -p "$tree"
     git -C "$top" archive "$sha" | tar -x -C "$tree" || {
       echo "pre-push: refused, could not export $sha." >&2
-      exit 1
+      return 1
     }
     touch "$tree/.exported"
   fi
@@ -44,7 +44,7 @@ while read -r _local_ref sha _remote_ref _remote_sha; do
   echo "pre-push: building packages/* at $short ..." >&2
   if ! bash "$tree/scripts/build-packages.sh" >&2; then
     echo "pre-push: refused, a package does not build at $short. Fix forward, then push." >&2
-    exit 1
+    return 1
   fi
   # The commit's own checks (PP1b), read from git at that exact commit: a
   # path: export has no .git, and checks.pre-commit's treefmt then fails on
@@ -54,12 +54,12 @@ while read -r _local_ref sha _remote_ref _remote_sha; do
   echo "pre-push: nix flake check at $short (log $log) ..." >&2
   if ! { echo "nix flake check $flakeref"; nix flake check "$flakeref" 2>&1; } > "$log"; then
     echo "pre-push: refused, nix flake check fails at $short (log $log). Fix forward, then push." >&2
-    exit 1
+    return 1
   fi
   echo "pre-push: evaluating ads-dev1, yoga, skyspy-dev, aether5d-dev against $short ..." >&2
   if ! bash "$guard" "$tree" >&2; then
     echo "pre-push: refused, a host does not evaluate at $short. Fix forward, then push." >&2
-    exit 1
+    return 1
   fi
   # Evaluation never builds, and a nixpkgs package can break only at build
   # time (ripasso-cursive on d5cc6833). Build one real host: this machine's.
@@ -67,9 +67,26 @@ while read -r _local_ref sha _remote_ref _remote_sha; do
   if ! nix build --no-link --override-input mynixos "path:$tree" --no-write-lock-file \
     "$flake#nixosConfigurations.ads-dev1.config.system.build.toplevel" >&2; then
     echo "pre-push: refused, ads-dev1 does not build at $short. Fix forward, then push." >&2
-    exit 1
+    return 1
   fi
-  checked=$((checked + 1))
+}
+
+checked=0
+while read -r _local_ref sha _remote_ref remote_sha; do
+  [ "$sha" = "$zero" ] && continue # a delete: nothing to check
+  # Every commit the push adds, oldest first (PP1c): a red commit under a
+  # green tip would otherwise reach origin. A new ref adds what no remote has
+  # yet; if that's nothing, its tip is still checked.
+  if [ "$remote_sha" = "$zero" ]; then
+    commits=$(git -C "$top" rev-list --reverse "$sha" --not --remotes)
+  else
+    commits=$(git -C "$top" rev-list --reverse "$remote_sha..$sha")
+  fi
+  [ -n "$commits" ] || commits=$sha
+  for c in $commits; do
+    check_commit "$c" || exit 1
+    checked=$((checked + 1))
+  done
 done
 
 [ "$checked" -gt 0 ] || echo "pre-push: nothing to check (only deletes)." >&2

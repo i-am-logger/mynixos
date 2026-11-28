@@ -9,6 +9,9 @@ set -eu
 top=$(git rev-parse --show-toplevel)
 hook=${1:-$top/scripts/pre-push}
 sha=$(git -C "$top" rev-parse HEAD~1)
+# PP1c: the push carries HEAD~2 and HEAD~1 over a remote at HEAD~3.
+mid=$(git -C "$top" rev-parse HEAD~2)
+base=$(git -C "$top" rev-parse HEAD~3)
 probe=$(git -C "$top" diff --name-only HEAD~1 HEAD | head -1)
 [ -n "$probe" ] || {
   echo "FAIL: HEAD~1 and HEAD have the same tree; no probe file"
@@ -26,12 +29,12 @@ exit 0
 EOF
 # Where both hooks look for it: $HOME/Code/logger/flake (HOME is the scratch).
 cat >"$scratch/Code/logger/flake/scripts/check-hosts.sh" <<EOF
-echo "\$1" > "$scratch/checked"
+echo "\$1" >> "$scratch/checked"
 EOF
 chmod +x "$scratch/bin/nix"
 
 # Run from the shared checkout, where HEAD and the working tree are not HEAD~1.
-(cd "$top" && echo "refs/heads/master $sha refs/heads/master 0000000000000000000000000000000000000000" |
+(cd "$top" && echo "refs/heads/master $sha refs/heads/master $base" |
   PATH="$scratch/bin:$PATH" HOME="$scratch" \
     PRE_PUSH_EXPORTS="$scratch/exports" bash "$hook" 2>"$scratch/hook.log") ||
   {
@@ -40,7 +43,18 @@ chmod +x "$scratch/bin/nix"
     exit 1
   }
 
-checked=$(cat "$scratch/checked" 2>/dev/null || true)
+# Every commit in the range is checked, oldest first, and nothing outside it.
+[ "$(cat "$scratch/checked" 2>/dev/null)" = "$scratch/exports/$mid
+$scratch/exports/$sha" ] || {
+  echo "FAIL: the hosts were not checked at exactly HEAD~2 then HEAD~1: $(cat "$scratch/checked" 2>/dev/null | tr '\n' ' ')"
+  exit 1
+}
+grep -q "^flake check git+file://$top?rev=$mid$" "$scratch/nix.log" ||
+  {
+    echo "FAIL: no flake check of HEAD~2, inside the pushed range"
+    exit 1
+  }
+checked=$(tail -1 "$scratch/checked")
 [ -n "$checked" ] || {
   echo "FAIL: check-hosts.sh never ran"
   exit 1
