@@ -248,8 +248,8 @@
       },
       "original": {
         "owner": "i-am-logger",
-        "ref": "feature/webapps-module",
         "repo": "home-manager",
+        "rev": "6b067bd615019f003ef23cd34417c55f20d17ef8",
         "type": "github"
       }
     },

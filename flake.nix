@@ -21,7 +21,9 @@
 
     # User configuration and dotfiles
     home-manager = {
-      url = "github:i-am-logger/home-manager?ref=feature/webapps-module";
+      # The fork has no tags yet, so a commit (docs/nix-rules.md rule 10): the tip
+      # of its feature/webapps-module branch, which carries the webapps module.
+      url = "github:i-am-logger/home-manager/6b067bd615019f003ef23cd34417c55f20d17ef8";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -323,6 +325,11 @@
           # The pasta crash itself, INDUCED rather than asserted: the unpatched
           # build must still die, which is how "nixpkgs carries the fix now"
           # announces itself instead of leaving a dead overlay in the tree.
+          # Inputs pinned by tag or rev, never by a branch (MN1).
+          inputPinsTest = import ./tests/input-pins.nix {
+            inherit lib nixpkgs system;
+          };
+
           # my.hardware.sensors: the parts, the manifest and its refusals.
           hardwareSensorsTests = import ./tests/hardware-sensors.nix {
             inherit lib nixpkgs system self inputs;
@@ -388,6 +395,7 @@
         // singleNixpkgsTest
         // instructionsSizeTest
         // hardwareSensorsTests
+        // inputPinsTest
         // displayLayoutTests
       );
 
