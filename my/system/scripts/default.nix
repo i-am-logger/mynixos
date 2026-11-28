@@ -253,7 +253,9 @@ let
         echo "  building from flake.lock"
       ''}
       cd "$FLAKE_DIR"
-      $SUDO $REBUILD_CMD --flake .# ''${OVERRIDES[@]+"''${OVERRIDES[@]}"}
+      # `--flake <dir>` with no attribute builds the hostname's config, as `.#`
+      # does, and matches my.security.nopasswdRebuild's pinned sudo rule.
+      $SUDO $REBUILD_CMD --flake "$FLAKE_DIR" ''${OVERRIDES[@]+"''${OVERRIDES[@]}"}
     '';
 in
 {

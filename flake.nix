@@ -425,6 +425,11 @@
         vm-herdr-panes = import ./tests/vm-herdr-panes.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # The passwordless rebuild covers only rebuild-system's lines (S2B):
+        #   nix build .#tests.<system>.vm-nopasswd-rebuild -L
+        vm-nopasswd-rebuild = import ./tests/vm-nopasswd-rebuild.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

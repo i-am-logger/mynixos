@@ -3876,6 +3876,53 @@ in
       };
     };
 
+  # S2B (yoga's S2b): the passwordless rebuild is pinned to exact command lines
+  # (switch, boot or test of my.system.flakeDir), so `sudo nixos-rebuild` with
+  # another --flake or --option asks again. rebuild-system calls it in that
+  # exact form.
+  s2b-nopasswd-pinned = evalClauses "s2b-nopasswd-pinned"
+    (lib.recursiveUpdate (herdrUser { } { admin = true; }) {
+      networking.hostName = "test-s2b";
+      my.system = { enable = true; flakeDir = "/home/muxuser/flake"; };
+      my.security = { enable = true; nopasswdRebuild = true; passwordAuthOnly = true; };
+    })
+    (config:
+      let
+        cmds = lib.concatMap (r: map (c: c.command) (lib.filter (c: lib.elem "NOPASSWD" (c.options or [ ])) (r.commands or [ ])))
+          config.security.sudo.extraRules;
+        rebuild = "/run/current-system/sw/bin/nixos-rebuild";
+        script = lib.findFirst (p: (p.name or "") == "rebuild-system") null config.environment.systemPackages;
+      in
+      {
+        pinned = lib.sort lib.lessThan (lib.filter (lib.hasPrefix rebuild) cmds)
+          == map (a: "${rebuild} ${a} --flake /home/muxuser/flake") [ "boot" "switch" "test" ];
+        noBare = !(lib.elem rebuild cmds);
+        scriptMatches = script != null && lib.hasInfix ''--flake "$FLAKE_DIR"'' (script.text or "");
+      });
+
+  # With no flakeDir the rule pins /etc/nixos, the dir rebuild-system finds
+  # next (the fleet's hosts); a flake dir sudoers can't hold plainly is
+  # refused (paired with the valid configs through the same accessor).
+  s2b-nopasswd-etc-nixos = evalClauses "s2b-nopasswd-etc-nixos"
+    (lib.recursiveUpdate (herdrUser { } { admin = true; }) {
+      networking.hostName = "test-s2b-etc";
+      my.security = { enable = true; nopasswdRebuild = true; passwordAuthOnly = true; };
+    })
+    (config: {
+      etcNixos = lib.any (r: lib.any (c: c.command == "/run/current-system/sw/bin/nixos-rebuild switch --flake /etc/nixos") (r.commands or [ ]))
+        config.security.sudo.extraRules;
+      asserted = lib.all (a: a.assertion) config.assertions;
+    });
+  s2b-nopasswd-refuses-path = evalClauses "s2b-nopasswd-refuses-path"
+    (lib.recursiveUpdate (herdrUser { } { admin = true; }) {
+      networking.hostName = "test-s2b-bad";
+      my.system.flakeDir = "/home/mux user/flake";
+      my.security = { enable = true; nopasswdRebuild = true; passwordAuthOnly = true; };
+    })
+    (config: {
+      refused = lib.any (a: !a.assertion && lib.hasInfix "nopasswdRebuild" a.message) config.assertions;
+    });
+
   # --- placement batch 2 ------------------------------------------------------
 
   # Groups follow each user's own switches: a second user who turned nothing on

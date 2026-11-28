@@ -87,18 +87,32 @@ in
       ];
     })
 
-    # NOPASSWD sudo for nixos-rebuild (avoids YubiKey touch on every rebuild)
-    (mkIf (cfg.enable && cfg.nopasswdRebuild) {
-      security.sudo.extraRules = map
-        (username: {
-          users = [ username ];
-          commands = [
-            { command = "/run/current-system/sw/bin/nixos-rebuild"; options = [ "NOPASSWD" ]; }
-          ];
-        })
-        # A passwordless rebuild is root (any --flake), so it is an admin's.
-        (attrNames (filterAttrs (_: userCfg: userCfg.admin) (activeUsers config.my.users)));
-    })
+    # NOPASSWD sudo for the rebuild (avoids a YubiKey touch on every rebuild),
+    # pinned to exact command lines (S2b): switch, boot or test of
+    # my.system.flakeDir, the form rebuild-system calls. A bare nixos-rebuild
+    # rule let any --flake or --option run as root without asking; now those
+    # ask again. The flake dir is still the admin's to edit, so this narrows
+    # the route to root rather than closing it. No `#` in the rule: sudoers
+    # reads it as a comment, and `--flake <dir>` builds the hostname's config.
+    (mkIf (cfg.enable && cfg.nopasswdRebuild) (
+      # The dir rebuild-system finds first: my.system.flakeDir, else /etc/nixos.
+      let flakeDir = if config.my.system.flakeDir != null then config.my.system.flakeDir else "/etc/nixos"; in
+      {
+        assertions = [{
+          assertion = builtins.match "[A-Za-z0-9/._-]+" flakeDir != null;
+          message = "my.security.nopasswdRebuild pins its sudo rule to the flake dir, which must be a plain path for sudoers (got ${flakeDir}).";
+        }];
+        security.sudo.extraRules = map
+          (username: {
+            users = [ username ];
+            commands = map
+              (action: { command = "/run/current-system/sw/bin/nixos-rebuild ${action} --flake ${flakeDir}"; options = [ "NOPASSWD" ]; })
+              [ "switch" "boot" "test" ];
+          })
+          # A passwordless rebuild is root, so it is an admin's.
+          (attrNames (filterAttrs (_: userCfg: userCfg.admin) (activeUsers config.my.users)));
+      }
+    ))
 
     # sudo answered by the caller's forwarded SSH agent.
     #
