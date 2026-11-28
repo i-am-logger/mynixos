@@ -53,6 +53,22 @@ in
             folder, so every account records into its own folder
           '';
 
+          accountProjects = lib.mkOption {
+            type = lib.types.enum [ "link" "bind-mount" ];
+            default = "link";
+            description = ''
+              How each account's projects folder (memory and transcripts) is
+              shared with ~/.claude/projects. "link": a symlink, made by the
+              claudeAccounts step. "bind-mount" (Linux): a bind mount, so a
+              write through ~/.claude-<name>/projects keeps its real path
+              inside the account's folder (Claude Code resolves a symlink and
+              then asks permission for a path outside it; decision 0209).
+              Retire an account by removing it and switching, which unmounts
+              its bind first: `rm -rf` of a mounted folder deletes the shared
+              projects.
+            '';
+          };
+
           accounts = lib.mkOption {
             type = lib.types.listOf (lib.types.strMatching "[a-z0-9][a-z0-9-]*");
             default = [ ];

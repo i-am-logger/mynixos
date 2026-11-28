@@ -853,6 +853,39 @@ in
   # folder's persist mount (RequiresMountsFor), and a guard step runs before
   # the links step. Without it, the first switch that adds an account fills a
   # tmpfs folder the bind mount then covers.
+  # BM2 (decision 0209's shape): accountProjects = "bind-mount" makes each
+  # ~/.claude-<name>/projects a bind of ~/.claude/projects, not a symlink. A
+  # oneshot first turns a symlink left by an earlier switch into a directory
+  # (a first switch on a running host), and home-manager waits for the binds.
+  claude-code-accounts-projects-bind = evalClauses "claude-code-accounts-projects-bind"
+    (lib.recursiveUpdate (accountsOnPersist [ "a1" "a2" ])
+      { my.users.muxuser.apps.ai.tools.claude-code.accountProjects = "bind-mount"; })
+    (config:
+      let
+        mounts = config.systemd.mounts;
+        bindOf = a: lib.findFirst (m: m.where == "/home/muxuser/.claude-${a}/projects") null mounts;
+        prep = config.systemd.services.claude-projects-mountpoints-muxuser or null;
+        req = lib.toList (config.systemd.services."home-manager-muxuser".unitConfig.RequiresMountsFor or [ ]);
+      in
+      {
+        a1Bind = (bindOf "a1").what or null == "/home/muxuser/.claude/projects"
+          && (bindOf "a1").options or null == "bind";
+        a2Bind = bindOf "a2" != null;
+        afterPrep = builtins.elem "claude-projects-mountpoints-muxuser.service" ((bindOf "a1").after or [ ]);
+        prepAfterPersist = prep != null && builtins.elem "/home/muxuser/.claude-a1"
+          (lib.toList (prep.unitConfig.RequiresMountsFor or [ ]));
+        prepReplacesLink = prep != null && lib.hasInfix "rm -f" prep.script;
+        hmWaits = builtins.elem "/home/muxuser/.claude-a1/projects" req;
+      });
+
+  # Its opposite: the default ("link") adds no bind and no prep unit.
+  claude-code-accounts-projects-link = evalClauses "claude-code-accounts-projects-link"
+    (accountsOnPersist [ "a1" ])
+    (config: {
+      noBind = !(lib.any (m: lib.hasInfix "/.claude-" m.where && lib.hasSuffix "/projects" m.where) config.systemd.mounts);
+      noPrep = !(config.systemd.services ? claude-projects-mountpoints-muxuser);
+    });
+
   claude-code-accounts-mounts-ordered = evalClauses "claude-code-accounts-mounts-ordered"
     (accountsOnPersist [ "a1" "a2" ])
     (config:
