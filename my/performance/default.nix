@@ -50,6 +50,13 @@ in
         };
       };
 
+      # Only the manager. A user manager starts its services at its own value
+      # plus 100, so -900 would reach every user service, test and check as
+      # -800, and the kernel would kill the desktop session (at 0) before a
+      # runaway service. 200 is what the services get under the upstream
+      # OOMScoreAdjust=100 (yoga 1212ed2).
+      user.settings.Manager.DefaultOOMScoreAdjust = 200;
+
       # vmtouch RAM caching service - keeps system closure in RAM for fast access
       services.nix-system-ram = mkIf cfg.vmtouchCache {
         description = "Load current system closure into RAM";

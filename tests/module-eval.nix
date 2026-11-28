@@ -555,6 +555,22 @@ in
   # refuses every run while it is infinity. A budget alone (no
   # performance.enable) declares it, with no swap, no MemoryHigh and no CPU
   # property; without a budget there is none.
+  # OOM1 (from yoga's 1212ed2): the user manager's -900 shield must not reach
+  # its services. A user manager starts them at its own value plus 100, so
+  # they would run at -800 and the kernel would kill the desktop (at 0) before
+  # a runaway service; DefaultOOMScoreAdjust = 200 gives them upstream's level.
+  performance-user-services-unshielded = evalClauses "performance-user-services-unshielded"
+    { networking.hostName = "test-oom"; my.performance.enable = true; }
+    (config: {
+      managerShielded = config.systemd.services."user@".serviceConfig.OOMScoreAdjust or null == -900;
+      servicesNot = config.systemd.user.settings.Manager.DefaultOOMScoreAdjust or null == 200;
+    });
+
+  # Its opposite: without my.performance there is no shield and no override.
+  performance-user-services-default = evalClauses "performance-user-services-default"
+    { networking.hostName = "test-oom-off"; }
+    (config: { noOverride = !(config.systemd.user.settings.Manager ? DefaultOOMScoreAdjust); });
+
   performance-runs-budget = evalAssert "performance-runs-budget"
     { networking.hostName = "test-runs"; my.performance.runs.budget = "128G"; }
     (config:
