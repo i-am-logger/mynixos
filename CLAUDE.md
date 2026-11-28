@@ -1,12 +1,13 @@
+@docs/nix-rules.md
+
 # CLAUDE.md
 
 mynixos: a typed `my.*` NixOS/nix-darwin module library, built from one entry point. The host flake
 (github.com/i-am-logger/flake) supplies the data: hosts, users, secrets.
 
-**Rules: read `docs/nix-rules.md` first.** It holds the must-follow rules (platform reach, file roles,
-option modules without `pkgs`, generic only, red first). Below are only mynixos's deltas. This file's
+**Rules: `docs/nix-rules.md`, imported above, must-follow.** Below are only mynixos's deltas. This file's
 size is pinned in `docs/claude-md-budget` (at most 4096): it only shrinks, and a raise is its own commit.
-Checked by `checks.instructions-size`.
+`checks.instructions-size` checks both, and pins the rules' sha256 (vogix and flake vendor the same bytes).
 
 ## Commands
 

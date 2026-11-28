@@ -3,7 +3,11 @@
 # - CLAUDE.md is EXACTLY the byte budget pinned in docs/claude-md-budget, so it
 #   only shrinks: a smaller file lowers the budget with it, and a raise is its
 #   own commit saying why. The budget itself is at most 4096.
-# - docs/nix-rules.md is at most 12288 bytes.
+# - docs/nix-rules.md is at most 12288 bytes, and loads: CLAUDE.md's line 1
+#   imports it (decision 0202), so a session working here reads the rules.
+# - docs/nix-rules.md is the bytes pinned below. vogix and flake vendor the
+#   same bytes and pin the same sha256, so a rules change moves this pin in
+#   its own commit, and then the vendored copies.
 # - Neither names a path under a person's home folder.
 { lib, nixpkgs, system, ... }:
 
@@ -13,9 +17,16 @@ let
   size = path: lib.stringLength (read path);
   budget = lib.toInt (lib.trim (read "docs/claude-md-budget"));
   homePath = text: builtins.match ".*(/home/[a-z]|/Users/[A-Za-z]|~/).*" (lib.replaceStrings [ "\n" ] [ " " ] text) != null;
+  rulesImport = "@docs/nix-rules.md";
+  rulesSha256 = "4fc6cb1e71b061bf1304e6292d64ff1ce68478a19eb9fd89fff39677873945c5";
+  firstLine = path: builtins.head (lib.splitString "\n" (read path));
 
   failures =
-    lib.optional (budget > 4096) "docs/claude-md-budget is ${toString budget} (max 4096)"
+    lib.optional (firstLine "CLAUDE.md" != rulesImport)
+      "CLAUDE.md line 1 is not ${rulesImport}, so the Nix rules don't load"
+    ++ lib.optional (builtins.hashString "sha256" (read "docs/nix-rules.md") != rulesSha256)
+      "docs/nix-rules.md is not the pinned bytes (sha256 ${rulesSha256}): move the pin in a commit of its own"
+    ++ lib.optional (budget > 4096) "docs/claude-md-budget is ${toString budget} (max 4096)"
     ++ lib.optional (size "CLAUDE.md" != budget)
       "CLAUDE.md is ${toString (size "CLAUDE.md")} bytes, its budget ${toString budget} (they must match)"
     ++ lib.optional (size "docs/nix-rules.md" > 12288)
