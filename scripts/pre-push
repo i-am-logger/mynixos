@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The mynixos pre-push guard: refuse a push unless every in-repo package builds
 # and every real host evaluates (be8c767 passed mynixos's own checks, broke all
-# four hosts' evaluation, and qobine stopped compiling), and ads-dev1 builds.
+# four hosts' evaluation, and qobine stopped compiling), and the hosts build.
 #
 # It checks every commit a push adds (PP1c), read from the refs git hands it on
 # stdin, not the working tree: the shared checkout holds other sessions'
@@ -56,17 +56,11 @@ check_commit() {
     echo "pre-push: refused, nix flake check fails at $short (log $log). Fix forward, then push." >&2
     return 1
   fi
-  echo "pre-push: evaluating ads-dev1, yoga, skyspy-dev, aether5d-dev against $short ..." >&2
+  # check-hosts.sh builds ads-dev1, yoga and skyspy-dev and evaluates the Mac
+  # (flake bf94bda), so a build-only break fails here (PP1d).
+  echo "pre-push: building ads-dev1, yoga, skyspy-dev and evaluating aether5d-dev at $short ..." >&2
   if ! bash "$guard" "$tree" >&2; then
     echo "pre-push: refused, a host does not evaluate at $short. Fix forward, then push." >&2
-    return 1
-  fi
-  # Evaluation never builds, and a nixpkgs package can break only at build
-  # time (ripasso-cursive on d5cc6833). Build one real host: this machine's.
-  echo "pre-push: building ads-dev1's system at $short ..." >&2
-  if ! nix build --no-link --override-input mynixos "path:$tree" --no-write-lock-file \
-    "$flake#nixosConfigurations.ads-dev1.config.system.build.toplevel" >&2; then
-    echo "pre-push: refused, ads-dev1 does not build at $short. Fix forward, then push." >&2
     return 1
   fi
 }

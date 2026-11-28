@@ -63,11 +63,12 @@ if ! git -C "$top" show "$sha:$probe" | cmp -s - "$checked/$probe"; then
   echo "FAIL: the hosts were checked against $checked, not the pushed commit ($probe differs from HEAD~1's)"
   exit 1
 fi
-grep -q "path:$checked " "$scratch/nix.log" ||
-  {
-    echo "FAIL: ads-dev1 was not built from the pushed commit"
-    exit 1
-  }
+# PP1d: the hosts' builds are check-hosts.sh's (flake bf94bda builds
+# ads-dev1, yoga and skyspy-dev); the guard builds no host of its own.
+if grep -q "build .*nixosConfigurations" "$scratch/nix.log"; then
+  echo "FAIL: the guard still builds a host itself: $(grep "nixosConfigurations" "$scratch/nix.log" | head -1)"
+  exit 1
+fi
 # PP1b: the pushed commit's own flake check runs, at that exact commit, and
 # leaves a per-sha log whose first line is the command it ran.
 grep -q "^flake check git+file://$top?rev=$sha$" "$scratch/nix.log" ||
