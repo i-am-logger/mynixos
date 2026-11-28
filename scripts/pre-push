@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# The mynixos pre-push guard: refuse a push unless every in-repo package builds
+# and every real host evaluates (be8c767 passed mynixos's own checks, broke all
+# four hosts' evaluation, and qobine stopped compiling), and ads-dev1 builds.
+#
+# It checks each commit being pushed, read from the refs git hands it on
+# stdin, not the working tree: the shared checkout holds other sessions'
+# uncommitted work, and `git push origin <sha>:master` pushes a commit that
+# isn't HEAD (PP1). Each commit is exported with `git archive` into
+# .build/mynixos/pre-push/<sha> (plain files, no repository or worktree) and
+# checked there.
+#
+# Installed as .git/hooks/pre-push, a one-line `exec scripts/pre-push "$@"`.
+# Needs the owner's flake beside the checkout (check-hosts.sh).
+set -u
+top=$(git rev-parse --show-toplevel)
+flake=${PRE_PUSH_FLAKE:-$HOME/Code/logger/flake}
+exports=${PRE_PUSH_EXPORTS:-$HOME/Code/logger/.build/mynixos/pre-push}
+zero=0000000000000000000000000000000000000000
+
+guard=
+for g in "$flake/scripts/check-hosts.sh" "$HOME/Code/logger/.build/flake-1b/check-hosts.sh"; do
+  if [ -f "$g" ]; then guard=$g; break; fi
+done
+if [ -z "$guard" ]; then
+  echo "pre-push: refused, no host guard found (check-hosts.sh)." >&2
+  exit 1
+fi
+
+checked=0
+while read -r _local_ref sha _remote_ref _remote_sha; do
+  [ "$sha" = "$zero" ] && continue # a delete: nothing to check
+  tree="$exports/$sha"
+  if [ ! -f "$tree/.exported" ]; then
+    rm -rf "$tree" && mkdir -p "$tree"
+    git -C "$top" archive "$sha" | tar -x -C "$tree" || {
+      echo "pre-push: refused, could not export $sha." >&2
+      exit 1
+    }
+    touch "$tree/.exported"
+  fi
+  short=$(git -C "$top" rev-parse --short "$sha")
+
+  echo "pre-push: building packages/* at $short ..." >&2
+  if ! bash "$tree/scripts/build-packages.sh" >&2; then
+    echo "pre-push: refused, a package does not build at $short. Fix forward, then push." >&2
+    exit 1
+  fi
+  echo "pre-push: evaluating ads-dev1, yoga, skyspy-dev, aether5d-dev against $short ..." >&2
+  if ! bash "$guard" "$tree" >&2; then
+    echo "pre-push: refused, a host does not evaluate at $short. Fix forward, then push." >&2
+    exit 1
+  fi
+  # Evaluation never builds, and a nixpkgs package can break only at build
+  # time (ripasso-cursive on d5cc6833). Build one real host: this machine's.
+  echo "pre-push: building ads-dev1's system at $short ..." >&2
+  if ! nix build --no-link --override-input mynixos "path:$tree" --no-write-lock-file \
+    "$flake#nixosConfigurations.ads-dev1.config.system.build.toplevel" >&2; then
+    echo "pre-push: refused, ads-dev1 does not build at $short. Fix forward, then push." >&2
+    exit 1
+  fi
+  checked=$((checked + 1))
+done
+
+[ "$checked" -gt 0 ] || echo "pre-push: nothing to check (only deletes)." >&2
+exit 0

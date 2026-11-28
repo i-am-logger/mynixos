@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# PP1: the pre-push guard checks the commit being pushed, not the working tree.
+# Feeds a hook the stdin git gives it for `git push origin HEAD~1:master`, with
+# nix and check-hosts.sh stubbed to record what they were asked to check, and
+# asserts that tree is HEAD~1's. Builds nothing.
+#
+#   tests/pre-push-hook.sh [hook]   (default: scripts/pre-push)
+set -eu
+top=$(git rev-parse --show-toplevel)
+hook=${1:-$top/scripts/pre-push}
+sha=$(git -C "$top" rev-parse HEAD~1)
+probe=$(git -C "$top" diff --name-only HEAD~1 HEAD | head -1)
+[ -n "$probe" ] || {
+  echo "FAIL: HEAD~1 and HEAD have the same tree; no probe file"
+  exit 1
+}
+
+scratch=$(mktemp -d "$HOME/Code/logger/.build/mynixos/pre-push-test.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin" "$scratch/Code/logger/flake/scripts"
+cat >"$scratch/bin/nix" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >> "$scratch/nix.log"
+case "\$1" in eval) echo true ;; esac
+exit 0
+EOF
+# Where both hooks look for it: $HOME/Code/logger/flake (HOME is the scratch).
+cat >"$scratch/Code/logger/flake/scripts/check-hosts.sh" <<EOF
+echo "\$1" > "$scratch/checked"
+EOF
+chmod +x "$scratch/bin/nix"
+
+# Run from the shared checkout, where HEAD and the working tree are not HEAD~1.
+(cd "$top" && echo "refs/heads/master $sha refs/heads/master 0000000000000000000000000000000000000000" |
+  PATH="$scratch/bin:$PATH" HOME="$scratch" \
+    PRE_PUSH_EXPORTS="$scratch/exports" bash "$hook" 2>"$scratch/hook.log") ||
+  {
+    echo "FAIL: the hook refused"
+    cat "$scratch/hook.log"
+    exit 1
+  }
+
+checked=$(cat "$scratch/checked" 2>/dev/null || true)
+[ -n "$checked" ] || {
+  echo "FAIL: check-hosts.sh never ran"
+  exit 1
+}
+if ! git -C "$top" show "$sha:$probe" | cmp -s - "$checked/$probe"; then
+  echo "FAIL: the hosts were checked against $checked, not the pushed commit ($probe differs from HEAD~1's)"
+  exit 1
+fi
+grep -q "path:$checked " "$scratch/nix.log" ||
+  {
+    echo "FAIL: ads-dev1 was not built from the pushed commit"
+    exit 1
+  }
+echo "PASS: pre-push-hook"
