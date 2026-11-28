@@ -420,6 +420,11 @@
         vm-machine-id = import ./tests/vm-machine-id.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # Each herdr pane in its own scope under panes.slice (PANES1):
+        #   nix build .#tests.<system>.vm-herdr-panes -L
+        vm-herdr-panes = import ./tests/vm-herdr-panes.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

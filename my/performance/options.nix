@@ -33,6 +33,20 @@
             Sized per host from its RAM, so mynixos sets no default.
           '';
         };
+
+        panes.budget = lib.mkOption {
+          type = lib.types.nullOr (lib.types.strMatching "[0-9]+[KMGT]?");
+          default = null;
+          example = "32G";
+          description = ''
+            MemoryMax of every user's panes.slice, with no swap: the memory all
+            terminal panes share. On Linux herdr starts each pane in a scope of
+            its own under panes.slice, so the kernel ends a pane's runaway
+            inside the slice while the desktop session and the other panes
+            keep running. null declares no panes.slice (each pane still gets
+            its scope). Its own switch, independent of `enable`.
+          '';
+        };
       };
     };
   };

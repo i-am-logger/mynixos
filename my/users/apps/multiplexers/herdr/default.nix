@@ -134,14 +134,21 @@ let
           light_name = "catppuccin-latte";
         };
 
-        terminal = optionalAttrs (userCfg.shell != null) {
-          # mynixos DECLARES the shell (my/users/users/mynixos-darwin.nix makes it
-          # zsh, mynixos-linux.nix bash) but deliberately leaves a macOS account's
-          # login shell alone -- so $SHELL, which is herdr's own fallback, is
-          # whatever Setup Assistant left in the directory service. Naming it makes
-          # herdr's panes honour the declaration instead of the directory service.
-          default_shell = userCfg.shell;
-        };
+        # On Linux every pane starts through ./pane.nix, in a scope of its own
+        # under panes.slice (my.performance.panes); macOS has no systemd.
+        terminal =
+          if pkgs.stdenv.hostPlatform.isLinux then {
+            default_shell = "${import ./pane.nix { inherit lib pkgs; } userCfg.shell}";
+          } else
+            optionalAttrs (userCfg.shell != null) {
+              # mynixos DECLARES the shell (my/users/users/mynixos-darwin.nix
+              # makes it zsh) but deliberately leaves a macOS account's login
+              # shell alone -- so $SHELL, which is herdr's own fallback, is
+              # whatever Setup Assistant left in the directory service. Naming
+              # it makes herdr's panes honour the declaration instead of the
+              # directory service.
+              default_shell = userCfg.shell;
+            };
 
         update = {
           # The binary is a read-only store path. It cannot self-update, so this

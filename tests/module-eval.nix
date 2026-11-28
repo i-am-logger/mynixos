@@ -571,6 +571,28 @@ in
     { networking.hostName = "test-oom-off"; }
     (config: { noOverride = !(config.systemd.user.settings.Manager ? DefaultOOMScoreAdjust); });
 
+  # PANES1 (from yoga's 369e510): panes.budget bounds panes.slice like
+  # runs.budget bounds runs.slice, and on Linux every herdr pane starts
+  # through the pane wrapper, which puts its shell in a scope under it.
+  performance-panes-budget = evalClauses "performance-panes-budget"
+    (lib.recursiveUpdate (herdrUser { } { })
+      { networking.hostName = "test-panes"; my.performance.panes.budget = "32G"; })
+    (config:
+      let
+        lines = lib.splitString "\n" (config.systemd.user.units."panes.slice".text or "");
+        shell = (herdrSettings (hmOf config)).terminal.default_shell or "";
+      in
+      {
+        memoryMax = lib.elem "MemoryMax=32G" lines;
+        noSwap = lib.elem "MemorySwapMax=0" lines;
+        paneWrapper = lib.hasSuffix "herdr-pane" shell;
+      });
+
+  # Its opposite: no budget declares no panes.slice.
+  performance-panes-no-budget = evalClauses "performance-panes-no-budget"
+    { networking.hostName = "test-panes-off"; }
+    (config: { noSlice = !(config.systemd.user.units ? "panes.slice"); });
+
   performance-runs-budget = evalAssert "performance-runs-budget"
     { networking.hostName = "test-runs"; my.performance.runs.budget = "128G"; }
     (config:
