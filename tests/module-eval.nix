@@ -2014,6 +2014,19 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # CG2: cargo-gc (a Cargo wrapper that removes target-dir units no recent build used), from a
+  # pinned rev, per user. On: the package is in the user's home; off (the default): it isn't.
+  cargo-gc-on = evalClauses "cargo-gc-on"
+    (herdrUser { } { apps.dev.tools.cargo-gc.enable = true; })
+    (config: {
+      installed = lib.any (p: (p.pname or "") == "cargo-gc") (hmOf config).home.packages;
+    });
+  cargo-gc-off = evalClauses "cargo-gc-off"
+    (herdrUser { } { })
+    (config: {
+      absent = !(lib.any (p: (p.pname or "") == "cargo-gc") (hmOf config).home.packages);
+    });
+
   # SSH1: only sshd's host keys are persisted, never all of /etc/ssh, whose bind hid activation's
   # sshd_config link on a fresh /persist (sshd failed at first boot).
   openssh-persists-host-keys = evalClauses "openssh-persists-host-keys"

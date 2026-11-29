@@ -138,6 +138,7 @@ in
       ../my/users/apps/communication/slack
 
       # Development
+      ../my/users/apps/dev/cargo-gc
       ../my/users/apps/dev/devenv
       ../my/users/apps/dev/direnv
       ../my/users/apps/dev/github-desktop
