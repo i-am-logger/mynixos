@@ -470,6 +470,11 @@
           inherit nixpkgs system;
           patched = false;
         };
+        # The lock checks under LD2e, on a real Hyprland (LD2b):
+        #   nix build .#tests.<system>.vm-desktop-lock -L
+        vm-desktop-lock = import ./tests/vm-desktop-lock.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L
