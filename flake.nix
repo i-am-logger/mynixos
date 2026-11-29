@@ -495,6 +495,15 @@
         vm-incus-pool-mount = import ./tests/vm-incus-pool-mount.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # The per-user Radicle node, booted (RD2):
+        #   nix build .#tests.<system>.vm-radicle-user-node -L
+        vm-radicle-user-node = import ./tests/vm-radicle-user-node.nix {
+          inherit self inputs system lib nixpkgs;
+        };
+        vm-radicle-user-node-red = import ./tests/vm-radicle-user-node.nix {
+          inherit self inputs system lib nixpkgs;
+          red = true;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L
