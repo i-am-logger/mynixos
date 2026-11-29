@@ -9,7 +9,8 @@
 
 let
   cfg = config.my.virtualisation.incus;
-  poolSource = "/var/lib/incus-pool/default";
+  poolRoot = "/var/lib/incus-pool";
+  poolSource = "${poolRoot}/default";
 in
 {
   config = lib.mkIf cfg.enable {
@@ -26,9 +27,9 @@ in
           name = "default";
           driver = cfg.storage;
           # Outside /var/lib/incus/storage-pools, which is where Incus MOUNTS
-          # the pool. btrfs wants an existing subvolume here (a plain directory
-          # is refused), which the tmpfiles `v` rule below creates; dir takes
-          # any directory, which is what `v` falls back to off btrfs.
+          # the pool. The preseed creates the source itself (IN1e: btrfs runs
+          # `btrfs subvolume create` and refuses one that exists), so nothing
+          # makes it ahead: an early one landed under a late mount.
           config.source = poolSource;
         }];
 
@@ -56,17 +57,35 @@ in
     # nixpkgs refuses Incus on an iptables firewall ("Incus on NixOS is
     # unsupported using iptables"). mkDefault, so a host can still say
     # otherwise -- and then gets nixpkgs' assertion, which is the honest result.
-    # IN1b: an interrupted stop can leave a network's dnsmasq.pid empty in the persisted
-    # /var/lib/incus. incus then fails to read it as YAML, so incus-preseed fails at every boot and
-    # the bridge has no DHCP or DNS. Only an empty file is removed, as root before incus starts: a
-    # non-empty one names a dnsmasq that outlives a restart (KillMode=process) and is re-adopted.
-    systemd.services.incus.serviceConfig.ExecStartPre = [
-      "+${pkgs.writeShellScript "incus-clear-empty-pid-files" ''
-        networks=/var/lib/incus/networks
-        [ -d "$networks" ] || exit 0
-        ${pkgs.findutils}/bin/find "$networks" -mindepth 2 -maxdepth 2 -name dnsmasq.pid -size 0 -print -delete
-      ''}"
-    ];
+    systemd = {
+      services = {
+        # IN1d: the default pool lives under /var/lib/incus-pool, a mount (an impermanence bind,
+        # or a disk), so the daemon and the preseed wait for it.
+        incus-preseed.unitConfig.RequiresMountsFor = [ poolRoot ];
+        incus = {
+          unitConfig.RequiresMountsFor = [ poolRoot ];
+          serviceConfig.ExecStartPre = lib.optional (cfg.storage == "dir")
+            # IN1e: the dir driver needs its source to exist (btrfs creates its own subvolume and
+            # refuses one that exists). Made here, after the pool's mount, never early under it.
+            "+${pkgs.coreutils}/bin/install -d -m 0711 ${poolSource}"
+          ++ [
+            # IN1b: an interrupted stop can leave a network's dnsmasq.pid empty in the persisted
+            # /var/lib/incus. incus then fails to read it as YAML, so incus-preseed fails at every
+            # boot and the bridge has no DHCP or DNS. Only an empty file is removed, as root: a
+            # non-empty one names a dnsmasq that outlives a restart (KillMode=process) and is
+            # re-adopted.
+            "+${pkgs.writeShellScript "incus-clear-empty-pid-files" ''
+              networks=/var/lib/incus/networks
+              [ -d "$networks" ] || exit 0
+              ${pkgs.findutils}/bin/find "$networks" -mindepth 2 -maxdepth 2 -name dnsmasq.pid -size 0 -print -delete
+            ''}"
+          ];
+        };
+      };
+      tmpfiles.rules = [
+        "d /var/lib/incus-pool 0711 root root -"
+      ];
+    };
 
     networking.nftables.enable = lib.mkDefault true;
 
@@ -76,10 +95,6 @@ in
 
     users.users = lib.genAttrs cfg.users (_: { extraGroups = [ "incus-admin" ]; });
 
-    systemd.tmpfiles.rules = [
-      "d /var/lib/incus-pool 0711 root root -"
-      "v ${poolSource} 0711 root root -"
-    ];
 
     # Images, instances, storage pools and the daemon's database.
     my.system.persistence.features.systemDirectories = [ "/var/lib/incus" "/var/lib/incus-pool" ];

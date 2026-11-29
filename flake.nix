@@ -490,6 +490,11 @@
         vm-incus-pidfile = import ./tests/vm-incus-pidfile.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # incus waits for its pool's mount (IN1d):
+        #   nix build .#tests.<system>.vm-incus-pool-mount -L
+        vm-incus-pool-mount = import ./tests/vm-incus-pool-mount.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L
