@@ -475,6 +475,11 @@
         vm-desktop-lock = import ./tests/vm-desktop-lock.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # A switch keeps working once a session has started; helix's config isn't clobbered (HX1):
+        #   nix build .#tests.<system>.vm-helix-switch -L
+        vm-helix-switch = import ./tests/vm-helix-switch.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L
