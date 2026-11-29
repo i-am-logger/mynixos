@@ -2014,6 +2014,49 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # SSH1: only sshd's host keys are persisted, never all of /etc/ssh, whose bind hid activation's
+  # sshd_config link on a fresh /persist (sshd failed at first boot).
+  openssh-persists-host-keys = evalClauses "openssh-persists-host-keys"
+    {
+      networking.hostName = "test-ssh-keys";
+      fileSystems."/persist" = {
+        device = "/dev/disk/by-label/persist";
+        fsType = "ext4";
+        neededForBoot = true;
+      };
+      my = {
+        storage.impermanence.enable = true;
+        network.openssh.enable = true;
+      };
+    }
+    (config:
+      let
+        p = config.environment.persistence."/persist";
+        dirs = map (d: d.directory or d) p.directories;
+        files = map (f: f.file or f) p.files;
+      in
+      {
+        noEtcSsh = !(lib.elem "/etc/ssh" dirs);
+        key = lib.elem "/etc/ssh/ssh_host_ed25519_key" files;
+        pub = lib.elem "/etc/ssh/ssh_host_ed25519_key.pub" files;
+        machineIdKept = lib.elem "/etc/machine-id" files;
+      });
+
+  # Its opposite: no sshd, no host keys persisted.
+  openssh-off-persists-nothing = evalClauses "openssh-off-persists-nothing"
+    {
+      networking.hostName = "test-ssh-off";
+      fileSystems."/persist" = {
+        device = "/dev/disk/by-label/persist";
+        fsType = "ext4";
+        neededForBoot = true;
+      };
+      my.storage.impermanence.enable = true;
+    }
+    (config: {
+      noKeys = !(lib.any (f: lib.hasPrefix "/etc/ssh" (f.file or f)) config.environment.persistence."/persist".files);
+    });
+
   etc-nixos-default = evalClauses "etc-nixos-default"
     {
       networking.hostName = "test-etc-nixos-default";

@@ -443,6 +443,11 @@
         vm-claude-projects-binds = import ./tests/vm-claude-projects-binds.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # sshd starts on an empty /persist; its host key survives a reboot (SSH1):
+        #   nix build .#tests.<system>.vm-ssh-host-keys -L
+        vm-ssh-host-keys = import ./tests/vm-ssh-host-keys.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

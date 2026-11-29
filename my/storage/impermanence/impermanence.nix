@@ -121,7 +121,7 @@ in
       # deliberate event: remove the persisted copy and run
       # systemd-machine-id-setup (or reboot). Stage 2 activation links it
       # before systemd starts.
-      files = [ "/etc/machine-id" ];
+      files = unique ([ "/etc/machine-id" ] ++ config.my.system.persistence.features.systemFiles);
 
       # Per-user persistence
       users = mkMerge (

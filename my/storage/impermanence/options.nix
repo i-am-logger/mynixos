@@ -91,6 +91,15 @@ in
                         them.
                       '';
                     };
+                    systemFiles = lib.mkOption {
+                      type = lib.types.listOf (lib.types.strMatching "/.+");
+                      default = [ ];
+                      description = ''
+                        Aggregated system files from features: single files persisted where a whole
+                        directory would hide what activation writes beside them (SSH1: sshd's host
+                        keys, not all of /etc/ssh).
+                      '';
+                    };
                     userDirectories = lib.mkOption {
                       type = lib.types.listOf lib.types.nonEmptyStr;
                       default = [ ];

@@ -40,10 +40,12 @@ in
         })
         usersWithKeys;
 
-      # Persist host keys across reboots
-      my.system.persistence.features.systemDirectories = [
-        "/etc/ssh"
-      ];
+      # Persist the host keys across reboots, and only them (SSH1). A persisted /etc/ssh is a bind
+      # mount over the directory, made after activation wrote sshd_config's link there, so on a
+      # fresh /persist sshd found no config and failed at first boot.
+      my.system.persistence.features.systemFiles = lib.concatMap
+        (k: [ k.path "${k.path}.pub" ])
+        config.services.openssh.hostKeys;
     })
 
     # The port belongs to the feature that needs it: sshd's reachability on the
