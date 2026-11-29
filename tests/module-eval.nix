@@ -2014,6 +2014,27 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # BL2: my.boot.defaultSpecialisation must name a specialisation of the host; a stray name is
+  # refused, paired with the same name defined as a specialisation.
+  boot-default-specialisation-refused =
+    let
+      eval = specs: (lib.nixosSystem {
+        inherit specialArgs;
+        modules = baseModules ++ [
+          baseConfig
+          {
+            networking.hostName = "test-bl2";
+            my.boot.defaultSpecialisation = "login-vogix";
+            specialisation = specs;
+          }
+        ];
+      }).config;
+      failing = c: builtins.filter (a: !a.assertion && lib.hasInfix "defaultSpecialisation" a.message) c.assertions;
+    in
+    if failing (eval { login-vogix.configuration = { }; }) != [ ] then builtins.throw "FAIL: module-eval-boot-default-specialisation-refused -- the valid config is refused"
+    else if failing (eval { }) == [ ] then builtins.throw "FAIL: module-eval-boot-default-specialisation-refused -- a name with no specialisation was accepted"
+    else pkgs.runCommand "module-eval-boot-default-specialisation-refused" { } "echo PASS; touch $out";
+
   # CG2: cargo-gc (a Cargo wrapper that removes target-dir units no recent build used), from a
   # pinned rev, per user. On: the package is in the user's home; off (the default): it isn't.
   cargo-gc-on = evalClauses "cargo-gc-on"
