@@ -18,6 +18,7 @@ let
     (import ./brave.nix)
     (import ./lean.nix)
     (import ./nix-lock-stale.nix)
+    (import ./gptfdisk-fsync.nix)
   ];
 in
 {

@@ -463,6 +463,13 @@
         vm-desktop-priority = import ./tests/vm-desktop-priority.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # sgdisk flushes only its own target, not every disk (LD2s):
+        #   nix build .#tests.<system>.vm-sgdisk-fsync -L
+        vm-sgdisk-fsync = import ./tests/vm-sgdisk-fsync.nix { inherit nixpkgs system; };
+        vm-sgdisk-fsync-stock = import ./tests/vm-sgdisk-fsync.nix {
+          inherit nixpkgs system;
+          patched = false;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

@@ -1,0 +1,49 @@
+diff --git a/diskio-unix.cc b/diskio-unix.cc
+index 0897c56..7430fad 100644
+--- a/diskio-unix.cc
++++ b/diskio-unix.cc
+@@ -269,7 +269,11 @@ int DiskIO::DiskSync(void) {
+    } // if
+ 
+    if (isOpen) {
++#ifndef __linux__
++      // Linux flushes this disk alone, with fsync() below; a global sync()
++      // would also wait for every other filesystem's writeback.
+       sync();
++#endif
+ #if defined(__APPLE__) || defined(__sun__)
+       cout << "Warning: The kernel may continue to use old or deleted partitions.\n"
+            << "You should reboot or remove the drive.\n";
+@@ -291,15 +295,24 @@ int DiskIO::DiskSync(void) {
+       platformFound++;
+ #endif
+ #ifdef __linux__
+-      sleep(1); // Theoretically unnecessary, but ioctl() fails sometimes if omitted....
+-      fsync(fd);
+-      i = ioctl(fd, BLKRRPART);
+-      if (i) {
+-         cout << "Warning: The kernel is still using the old partition table.\n"
+-              << "The new table will be used at the next reboot or after you\n"
+-              << "run partprobe(8) or kpartx(8)\n";
++      struct stat64 st;
++      int flushed = (fsync(fd) == 0);
++      if (!flushed)
++         cerr << "Warning: Unable to flush the disk to storage: " << strerror(errno) << "\n";
++      if (fstat64(fd, &st) == 0 && !S_ISBLK(st.st_mode)) {
++         // An image file: fsync() was its only flush, and the kernel holds no
++         // partition table for it to re-read (BLKRRPART fails with ENOTTY).
++         retval = flushed;
+       } else {
+-         retval = 1;
++         sleep(1); // Theoretically unnecessary, but ioctl() fails sometimes if omitted....
++         i = ioctl(fd, BLKRRPART);
++         if (i) {
++            cout << "Warning: The kernel is still using the old partition table.\n"
++                 << "The new table will be used at the next reboot or after you\n"
++                 << "run partprobe(8) or kpartx(8)\n";
++         } else {
++            retval = flushed;
++         } // if/else
+       } // if/else
+       platformFound++;
+ #endif
