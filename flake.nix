@@ -458,6 +458,11 @@
         vm-boot-default-specialisation = import ./tests/vm-boot-default-specialisation.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # The desktop keeps the CPU under build load (LD2e):
+        #   nix build .#tests.<system>.vm-desktop-priority -L
+        vm-desktop-priority = import ./tests/vm-desktop-priority.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

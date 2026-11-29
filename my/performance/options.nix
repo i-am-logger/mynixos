@@ -34,6 +34,27 @@
           '';
         };
 
+        desktop = {
+          enable = lib.mkEnableOption ''
+            the desktop's CPU priority under build load (LD2e, research/LD1.md): every login
+            scope (session-*.scope: Hyprland and what it runs) and each user's desktop.slice
+            (vogix-desktop, vogix-input, the audio services) at CPUWeight 10000 and IOWeight
+            1000, and the build groups (panes.slice, runs.slice, release-slot-*, nix-daemon) at
+            CPUWeight=idle, which runs only when nothing else wants the CPU. timing.slice keeps
+            normal weight for timed runs. It reaches ssh logins too, so run nothing heavy there
+          '';
+          allowedCPUs = lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*");
+            default = null;
+            example = "0-7,64-71";
+            description = ''
+              CPUs the login scopes and desktop.slice run on (systemd AllowedCPUs), for a
+              host whose desktop belongs on one CPU complex. Not exclusive: idle builds may
+              still run there. null pins nothing.
+            '';
+          };
+        };
+
         panes.budget = lib.mkOption {
           type = lib.types.nullOr (lib.types.strMatching "[0-9]+[KMGT]?");
           default = null;
