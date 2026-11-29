@@ -164,6 +164,29 @@ app // {
                 accounts;
             };
             "home-manager-${name}".unitConfig.RequiresMountsFor = map dir accounts;
+
+            # After boot: every account's projects bind is there (BR1c). A missing one fails this
+            # unit with an ALERT line naming it, so head's boot guard and a reader of the journal
+            # see it; it pulls no mount in itself (After, not Wants).
+            "claude-projects-binds-check-${name}" = {
+              description = "${name}'s Claude account projects binds are all mounted";
+              after = map (a: "${utils.escapeSystemdPath (dir a)}.mount") accounts ++ [ "home-manager-${name}.service" ];
+              wantedBy = [ "multi-user.target" ];
+              serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+              path = [ pkgs.util-linux ];
+              script = ''
+                missing=0
+              '' + lib.concatMapStrings
+                (a: ''
+                  if ! mountpoint -q ${lib.escapeShellArg (dir a)}; then
+                    echo "ALERT claude-projects-binds-check: ${a}'s projects bind is missing at ${dir a}"
+                    missing=1
+                  fi
+                '')
+                accounts + ''
+                exit "$missing"
+              '';
+            };
           })
           bindUsers);
         systemd.mounts = lib.concatLists (lib.mapAttrsToList

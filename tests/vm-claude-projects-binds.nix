@@ -122,12 +122,22 @@ pkgs.testers.runNixOSTest {
         linkmode.wait_for_unit("home-manager-alice.service", timeout=60)
         linkmode.succeed("test -L /home/alice/.claude/accounts/cdev1/projects")
         linkmode.fail("mountpoint -q /home/alice/.claude/accounts/cdev1/projects")
+        linkmode.fail("systemctl cat claude-projects-binds-check-alice.service")
     linkmode.shutdown()
 
     with subtest("a fresh boot: binds at the new paths, sharing files, no cycle"):
         boot_ok()
         machine.succeed("su alice -c 'mkdir -p ~/.claude/accounts/cdev1/projects/p && echo note > ~/.claude/accounts/cdev1/projects/p/a.md'")
         assert machine.succeed("cat /home/alice/.claude/projects/p/a.md").strip() == "note", "not the same files"
+
+    with subtest("the binds check passes on a good boot, and fails when a bind is missing"):
+        check = "claude-projects-binds-check-alice.service"
+        machine.succeed(f"systemctl is-active {check}")
+        machine.succeed("systemctl stop 'home-alice-.claude-accounts-cdev2-projects.mount'")
+        machine.fail(f"systemctl restart {check}")
+        machine.succeed(f"journalctl -b --no-pager -u {check} | grep -q 'ALERT.*cdev2'")
+        machine.succeed("systemctl start 'home-alice-.claude-accounts-cdev2-projects.mount'")
+        machine.succeed(f"systemctl restart {check}")
 
     with subtest("the old layout moves once, and the retired folders are archived"):
         # Seed the old layout on /persist: cdev1's own folder (its new one goes first, so only the old
