@@ -10,37 +10,17 @@
 # rather than leaving the service hanging. Mail is still in new/ for its next
 # scan, so the lost wake costs nothing.
 #
-# accounts on impermanence: each ~/.claude-<name> is a bind mount from the
-# persist root. home-manager-<user>.service requires and is ordered after
-# those mounts (RequiresMountsFor), and claudeAccountsMounts runs before the
-# links step and stops activation if a folder is not a mount point -- links
-# made in the bare folder would vanish under the mount. Without persistence
-# there is no mount to wait for, and no check.
+# accounts (decision 0251): each account's folder is ~/.claude/accounts/<name>, inside the
+# persisted ~/.claude, so it needs no persistence or mount of its own. A boot-time unit moves the
+# old ~/.claude-<name> folders there once, and archives retired ones (never deletes).
 args@{ config, lib, pkgs, utils, ... }:
 
 let
-  persisting = config.my.storage.impermanence.enable;
-  # The account folders of a user that impermanence bind-mounts.
-  mountedAccounts = userCfg:
-    let cfg = userCfg.apps.ai.tools.claude-code; in
-    lib.optionals (persisting && cfg.enable && cfg.persisted) cfg.accounts;
+  persistPath = config.my.storage.impermanence.persistPath;
+  impermanent = config.my.storage.impermanence.enable;
   app = (import ../../../../../lib/mk-app.nix).mkApp args {
     path = "ai.tools.claude-code";
-    home = { cfg, userCfg, pkgs, lib, ... }: lib.mkMerge [
-      (lib.mkIf (mountedAccounts userCfg != [ ]) {
-        home.activation.claudeAccountsMounts = {
-          after = [ "writeBoundary" ];
-          before = [ "claudeAccounts" ];
-          data = ''
-            for _acct in ${lib.escapeShellArgs (mountedAccounts userCfg)}; do
-              if ! ${lib.getExe' pkgs.util-linux "mountpoint"} -q "$HOME/.claude-$_acct"; then
-                echo "ERROR: $HOME/.claude-$_acct is not a mount point -- its persist mount is missing; Claude account links not created" >&2
-                exit 1
-              fi
-            done
-          '';
-        };
-      })
+    home = { cfg, pkgs, lib, ... }: lib.mkMerge [
       (lib.mkIf cfg.fleetWake.enable {
         systemd.user.paths.fleet-new = {
           Unit.Description = "Wake fleetd on new fleet mail";
@@ -61,17 +41,79 @@ in
 app // {
   config = lib.mkMerge [
     app.config
-    {
-      systemd.services = lib.mapAttrs'
-        (name: userCfg: lib.nameValuePair "home-manager-${name}" {
-          unitConfig.RequiresMountsFor =
-            map (a: "${config.users.users.${name}.home}/.claude-${a}") (mountedAccounts userCfg);
-        })
-        (lib.filterAttrs (_: u: mountedAccounts u != [ ]) (import ../../../../../lib/active-users.nix lib config.my.users));
-    }
+    # The move (0251): once, at boot, on the folders' real home (the persist root on
+    # impermanence), each old ~/.claude-<name> becomes ~/.claude/accounts/<name>, and each retired
+    # one goes to ~/.claude/archive/accounts/<date>/<name>. Never a delete. If an account has both
+    # an old and a new folder, the unit fails and touches nothing. The same unit options as the
+    # binds' prep (0248): among the local mounts, before local-fs.target.
+    (
+      let
+        moveUsers = lib.filterAttrs
+          (_: u: u.apps.ai.tools.claude-code.enable
+          && (u.apps.ai.tools.claude-code.accounts != [ ] || u.apps.ai.tools.claude-code.retiredAccounts != [ ]))
+          (import ../../../../../lib/active-users.nix lib config.my.users);
+      in
+      {
+        systemd.services = lib.mkMerge (lib.mapAttrsToList
+          (name: userCfg:
+            let
+              cfg = userCfg.apps.ai.tools.claude-code;
+              home = config.users.users.${name}.home;
+              inherit (config.users.users.${name}) group;
+              root = if impermanent then "${persistPath}${home}" else home;
+              q = lib.escapeShellArg;
+            in
+            {
+              "claude-accounts-move-${name}" = {
+                description = "${name}'s Claude account folders under ~/.claude/accounts (decision 0251)";
+                unitConfig = {
+                  DefaultDependencies = false;
+                  RequiresMountsFor = [ root ];
+                };
+                after = [ "local-fs-pre.target" ];
+                before = [ "claude-projects-mountpoints-${name}.service" "local-fs.target" "umount.target" ];
+                conflicts = [ "umount.target" ];
+                wantedBy = [ "local-fs.target" ];
+                serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+                path = [ pkgs.coreutils ];
+                script = ''
+                  r=${q root}
+                  conflict=0
+                  for a in ${lib.escapeShellArgs cfg.accounts}; do
+                    if [ -e "$r/.claude-$a" ] && [ -e "$r/.claude/accounts/$a" ]; then
+                      echo "claude-accounts-move: both $r/.claude-$a and $r/.claude/accounts/$a exist; neither is touched" >&2
+                      conflict=1
+                    fi
+                  done
+                  [ "$conflict" = 0 ] || exit 1
+                  install -d -o ${name} -g ${group} "$r/.claude" "$r/.claude/accounts"
+                  for a in ${lib.escapeShellArgs cfg.accounts}; do
+                    if [ -d "$r/.claude-$a" ] && [ ! -L "$r/.claude-$a" ]; then
+                      mv "$r/.claude-$a" "$r/.claude/accounts/$a"
+                      echo "claude-accounts-move: $r/.claude-$a -> $r/.claude/accounts/$a"
+                    fi
+                  done
+                  archive="$r/.claude/archive/accounts/$(date -u +%F)"
+                  for a in ${lib.escapeShellArgs cfg.retiredAccounts}; do
+                    if [ -d "$r/.claude-$a" ] && [ ! -L "$r/.claude-$a" ]; then
+                      install -d -o ${name} -g ${group} "$r/.claude/archive" "$r/.claude/archive/accounts" "$archive"
+                      if [ -e "$archive/$a" ]; then
+                        echo "claude-accounts-move: $archive/$a exists; $r/.claude-$a is left in place" >&2
+                        exit 1
+                      fi
+                      mv "$r/.claude-$a" "$archive/$a"
+                      echo "claude-accounts-move: retired $r/.claude-$a -> $archive/$a"
+                    fi
+                  done
+                '';
+              };
+            })
+          moveUsers);
+      }
+    )
 
     # accountProjects = "bind-mount" (BM2, decision 0209's shape): each
-    # ~/.claude-<name>/projects is a bind of ~/.claude/projects. A oneshot
+    # ~/.claude/accounts/<name>/projects is a bind of ~/.claude/projects. A oneshot
     # first turns a symlink an earlier switch left into a directory (a mount
     # point can't be a symlink); the claudeAccounts step then leaves the
     # mounted directory alone, and home-manager waits for the binds.
@@ -86,7 +128,7 @@ app // {
           home = config.users.users.${name}.home;
           inherit (config.users.users.${name}) group;
           src = "${home}/.claude/projects";
-          dir = a: "${home}/.claude-${a}/projects";
+          dir = a: "${home}/.claude/accounts/${a}/projects";
           prep = "claude-projects-mountpoints-${name}";
           inherit (userCfg.apps.ai.tools.claude-code) accounts;
         };
@@ -98,17 +140,26 @@ app // {
           (name: userCfg: with per name userCfg; {
             ${prep} = {
               description = "${name}'s Claude account projects folders as directories for their bind mounts";
-              unitConfig.RequiresMountsFor = [ "${home}/.claude" ] ++ map (a: "${home}/.claude-${a}") accounts;
-              before = map (a: "${utils.escapeSystemdPath (dir a)}.mount") accounts;
+              # No default dependencies: the binds are local mounts, so they come before
+              # local-fs.target, and a prep unit with its defaults (after basic.target) made a
+              # cycle that systemd broke by dropping jobs, home-manager's among them (ads-dev1's
+              # gen 49). It runs among the local mounts instead, after the persisted folders.
+              unitConfig = {
+                DefaultDependencies = false;
+                RequiresMountsFor = [ "${home}/.claude" ];
+              };
+              after = [ "local-fs-pre.target" "claude-accounts-move-${name}.service" ];
+              before = map (a: "${utils.escapeSystemdPath (dir a)}.mount") accounts ++ [ "local-fs.target" "umount.target" ];
+              conflicts = [ "umount.target" ];
               serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
               path = [ pkgs.coreutils ];
               script = ''
-                install -d -o ${name} -g ${group} ${lib.escapeShellArg src}
+                install -d -o ${name} -g ${group} ${lib.escapeShellArg src} ${lib.escapeShellArg "${home}/.claude/accounts"}
               '' + lib.concatMapStrings
                 (a: ''
                   p=${lib.escapeShellArg (dir a)}
                   if [ -L "$p" ]; then rm -f "$p"; fi
-                  install -d -o ${name} -g ${group} "$p"
+                  install -d -o ${name} -g ${group} "$(dirname "$p")" "$p"
                 '')
                 accounts;
             };

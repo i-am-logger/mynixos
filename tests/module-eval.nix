@@ -802,9 +802,9 @@ in
         dirs = map (d: d.directory or d) config.environment.persistence."/persist".users.muxuser.directories;
       in
       {
+        # 0251: the accounts sit inside the persisted ~/.claude, so they add no entry of their own.
         default = builtins.elem ".claude" dirs;
-        a1 = builtins.elem ".claude-a1" dirs;
-        a2 = builtins.elem ".claude-a2" dirs;
+        noAccountEntries = builtins.filter (lib.hasPrefix ".claude-") dirs == [ ];
       });
 
   # accounts: the real activation step, run against a scratch home. The four
@@ -834,8 +834,8 @@ in
       ${step}
       for a in a1 a2; do
         for l in projects sessions CLAUDE.md settings.json; do
-          [ -L "$HOME/.claude-$a/$l" ]
-          [ "$(readlink "$HOME/.claude-$a/$l")" = "$HOME/.claude/$l" ]
+          [ -L "$HOME/.claude/accounts/$a/$l" ]
+          [ "$(readlink "$HOME/.claude/accounts/$a/$l")" = "$HOME/.claude/$l" ]
         done
       done
 
@@ -845,27 +845,27 @@ in
       [ "$(snap)" = "$before" ]
 
       # a regular settings.json is kept, and the step warns
-      rm "$HOME/.claude-a1/settings.json"
-      echo '{"own":true}' > "$HOME/.claude-a1/settings.json"
+      rm "$HOME/.claude/accounts/a1/settings.json"
+      echo '{"own":true}' > "$HOME/.claude/accounts/a1/settings.json"
       {
       ${step}
       } 2> warn.log
-      [ ! -L "$HOME/.claude-a1/settings.json" ]
-      [ "$(cat "$HOME/.claude-a1/settings.json")" = '{"own":true}' ]
+      [ ! -L "$HOME/.claude/accounts/a1/settings.json" ]
+      [ "$(cat "$HOME/.claude/accounts/a1/settings.json")" = '{"own":true}' ]
       grep -q "WARNING" warn.log
 
       # CA2: a bind-mounted projects dir is skipped silently and left alone.
       # The sandbox can't mount, so mountpoint is a function here.
-      mountpoint() { [ "$2" = "$HOME/.claude-a2/projects" ]; }
-      rm "$HOME/.claude-a2/projects"
-      mkdir "$HOME/.claude-a2/projects"
-      touch "$HOME/.claude-a2/projects/kept"
+      mountpoint() { [ "$2" = "$HOME/.claude/accounts/a2/projects" ]; }
+      rm "$HOME/.claude/accounts/a2/projects"
+      mkdir "$HOME/.claude/accounts/a2/projects"
+      touch "$HOME/.claude/accounts/a2/projects/kept"
       {
       ${mountStep}
       } 2> mount.log
-      [ -d "$HOME/.claude-a2/projects" ]
-      [ ! -L "$HOME/.claude-a2/projects" ]
-      [ -e "$HOME/.claude-a2/projects/kept" ]
+      [ -d "$HOME/.claude/accounts/a2/projects" ]
+      [ ! -L "$HOME/.claude/accounts/a2/projects" ]
+      [ -e "$HOME/.claude/accounts/a2/projects/kept" ]
       if grep -q "claude-a2/projects" mount.log; then
         echo "FAIL: a mounted projects dir was reported: $(cat mount.log)"; exit 1
       fi
@@ -892,7 +892,7 @@ in
   # the links step. Without it, the first switch that adds an account fills a
   # tmpfs folder the bind mount then covers.
   # BM2 (decision 0209's shape): accountProjects = "bind-mount" makes each
-  # ~/.claude-<name>/projects a bind of ~/.claude/projects, not a symlink. A
+  # ~/.claude/accounts/<name>/projects a bind of ~/.claude/projects, not a symlink. A
   # oneshot first turns a symlink left by an earlier switch into a directory
   # (a first switch on a running host), and home-manager waits for the binds.
   claude-code-accounts-projects-bind = evalClauses "claude-code-accounts-projects-bind"
@@ -901,7 +901,7 @@ in
     (config:
       let
         mounts = config.systemd.mounts;
-        bindOf = a: lib.findFirst (m: m.where == "/home/muxuser/.claude-${a}/projects") null mounts;
+        bindOf = a: lib.findFirst (m: m.where == "/home/muxuser/.claude/accounts/${a}/projects") null mounts;
         prep = config.systemd.services.claude-projects-mountpoints-muxuser or null;
         req = lib.toList (config.systemd.services."home-manager-muxuser".unitConfig.RequiresMountsFor or [ ]);
       in
@@ -910,31 +910,35 @@ in
           && (bindOf "a1").options or null == "bind";
         a2Bind = bindOf "a2" != null;
         afterPrep = builtins.elem "claude-projects-mountpoints-muxuser.service" ((bindOf "a1").after or [ ]);
-        prepAfterPersist = prep != null && builtins.elem "/home/muxuser/.claude-a1"
+        prepAfterPersist = prep != null && builtins.elem "/home/muxuser/.claude"
           (lib.toList (prep.unitConfig.RequiresMountsFor or [ ]));
         prepReplacesLink = prep != null && lib.hasInfix "rm -f" prep.script;
-        hmWaits = builtins.elem "/home/muxuser/.claude-a1/projects" req;
+        hmWaits = builtins.elem "/home/muxuser/.claude/accounts/a1/projects" req;
       });
 
   # Its opposite: the default ("link") adds no bind and no prep unit.
   claude-code-accounts-projects-link = evalClauses "claude-code-accounts-projects-link"
     (accountsOnPersist [ "a1" ])
     (config: {
-      noBind = !(lib.any (m: lib.hasInfix "/.claude-" m.where && lib.hasSuffix "/projects" m.where) config.systemd.mounts);
+      noBind = !(lib.any (m: lib.hasInfix "/.claude/accounts/" m.where && lib.hasSuffix "/projects" m.where) config.systemd.mounts);
       noPrep = !(config.systemd.services ? claude-projects-mountpoints-muxuser);
     });
 
-  claude-code-accounts-mounts-ordered = evalClauses "claude-code-accounts-mounts-ordered"
-    (accountsOnPersist [ "a1" "a2" ])
+  # 0251: the boot-time move unit, among the local mounts like the binds' prep (0248), on the
+  # persist root, before the prep; it archives retired accounts.
+  claude-code-accounts-move-unit = evalClauses "claude-code-accounts-move-unit"
+    (lib.recursiveUpdate (accountsOnPersist [ "a1" "a2" ])
+      { my.users.muxuser.apps.ai.tools.claude-code.retiredAccounts = [ "old" ]; })
     (config:
-      let
-        req = lib.toList (config.systemd.services."home-manager-muxuser".unitConfig.RequiresMountsFor or [ ]);
-        guard = (hmOf config).home.activation.claudeAccountsMounts or { };
-      in
+      let u = config.systemd.services.claude-accounts-move-muxuser or null; in
       {
-        a1 = builtins.elem "/home/muxuser/.claude-a1" req;
-        a2 = builtins.elem "/home/muxuser/.claude-a2" req;
-        guardBeforeLinks = builtins.elem "claudeAccounts" (guard.before or [ ]);
+        exists = u != null;
+        noDefaults = u != null && u.unitConfig.DefaultDependencies == false;
+        onPersist = u != null && builtins.elem "/persist/home/muxuser" (lib.toList u.unitConfig.RequiresMountsFor);
+        beforePrep = u != null && builtins.elem "claude-projects-mountpoints-muxuser.service" u.before
+          && builtins.elem "local-fs.target" u.before;
+        archives = u != null && lib.hasInfix ".claude/archive/accounts" u.script && lib.hasInfix "old" u.script;
+        noGuard = !((hmOf config).home.activation ? claudeAccountsMounts);
       });
 
   # Its opposites: no accounts, or accounts without persistence -- no account
@@ -953,47 +957,22 @@ in
         (herdrUser { } { apps.ai.tools.claude-code = { enable = true; accounts = [ "a1" ]; }; });
     };
 
-  # The guard and the links step, run as home-manager runs them (one shell,
-  # guard first), against a scratch home, with the guard's util-linux
-  # mountpoint swapped for a stub. "Not a mount point": the run fails with one
-  # line naming the folder and creates no links. "A mount point": links as
-  # before.
-  claude-code-accounts-mount-guard =
+  # 0251: a name in both accounts and retiredAccounts is refused (it would be archived at boot),
+  # paired with a valid config through the same accessor.
+  claude-code-accounts-retired-refused =
     let
-      hm = hmOf (lib.nixosSystem {
+      eval = retiredAccounts: (lib.nixosSystem {
         inherit specialArgs;
-        modules = baseModules ++ [ baseConfig (accountsOnPersist [ "a1" ]) ];
+        modules = baseModules ++ [
+          baseConfig
+          (herdrUser { } { apps.ai.tools.claude-code = { enable = true; accounts = [ "a1" ]; inherit retiredAccounts; }; })
+        ];
       }).config;
-      guard = pkgs.writeText "guard" (hm.home.activation.claudeAccountsMounts.data or "exit 0");
-      links = pkgs.writeText "links" hm.home.activation.claudeAccounts.data;
+      failing = c: builtins.filter (x: !x.assertion && lib.hasInfix "retiredAccounts" x.message) c.assertions;
     in
-    pkgs.runCommand "module-eval-claude-code-accounts-mount-guard" { } ''
-      set -eu
-      grep -Eq '/nix/store/[^ ]*util-linux[^ ]*/bin/mountpoint -q' ${guard}
-      sed -E 's#/nix/store/[^ ]*/bin/mountpoint#"$STUB"#' ${guard} > guard.sh
-      run() { "$@"; }
-      export HOME=$(mktemp -d)
-      mkdir -p "$HOME/.claude"
-      printf '#!${pkgs.runtimeShell}\nexit 1\n' > no; printf '#!${pkgs.runtimeShell}\nexit 0\n' > yes
-      chmod +x no yes
-
-      STUB=$PWD/no
-      if ( . ./guard.sh; . ${links} ) 2> err.log; then
-        echo "FAIL: not a mount point, yet the run succeeded"; exit 1
-      fi
-      cat err.log
-      grep -q "$HOME/.claude-a1 is not a mount point" err.log
-      [ -z "$(find "$HOME" -type l)" ]
-
-      STUB=$PWD/yes
-      ( . ./guard.sh; . ${links} )
-      for l in projects sessions CLAUDE.md settings.json; do
-        [ "$(readlink "$HOME/.claude-a1/$l")" = "$HOME/.claude/$l" ]
-      done
-
-      echo "PASS: claude-code-accounts-mount-guard"
-      touch $out
-    '';
+    if failing (eval [ "old" ]) != [ ] then builtins.throw "FAIL: module-eval-claude-code-accounts-retired-refused -- the valid config is refused"
+    else if failing (eval [ "a1" ]) == [ ] then builtins.throw "FAIL: module-eval-claude-code-accounts-retired-refused -- a1 in both lists was accepted"
+    else pkgs.runCommand "module-eval-claude-code-accounts-retired-refused" { } "echo PASS; touch $out";
 
   # accounts: a name is one path segment. "../x" and "a/b" fail to evaluate,
   # and a name listed twice fails its assertion. The valid control evaluates

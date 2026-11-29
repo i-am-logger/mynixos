@@ -438,6 +438,11 @@
         vm-nopasswd-rebuild = import ./tests/vm-nopasswd-rebuild.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # BM2's projects binds boot with no ordering cycle (gen 49 regression):
+        #   nix build .#tests.<system>.vm-claude-projects-binds -L
+        vm-claude-projects-binds = import ./tests/vm-claude-projects-binds.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

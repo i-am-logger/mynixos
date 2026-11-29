@@ -27,6 +27,18 @@ in
             assertion = length (unique accounts) == length accounts;
             message = "my.users.${name}.apps.ai.tools.claude-code.accounts: names must be unique (${concatStringsSep ", " accounts})";
           })
+        config.my.users
+      # A retired account is archived at boot, so it can't also be live.
+      ++ mapAttrsToList
+        (name: userCfg:
+          let
+            cfg = userCfg.apps.ai.tools.claude-code;
+            both = filter (a: elem a (cfg.retiredAccounts or [ ])) (cfg.accounts or [ ]);
+          in
+          {
+            assertion = both == [ ];
+            message = "my.users.${name}.apps.ai.tools.claude-code: ${concatStringsSep ", " both} in both accounts and retiredAccounts";
+          })
         config.my.users;
     }
 
@@ -147,7 +159,7 @@ in
                     ++ lib.optional (mergedSettings != { }) "claudeMergedSettings")
                   ''
                     for _acct in ${concatMapStringsSep " " escapeShellArg cfg.accounts}; do
-                      _dir="$HOME/.claude-$_acct"
+                      _dir="$HOME/.claude/accounts/$_acct"
                       [ -d "$_dir" ] || run mkdir -p "$_dir"
                       for _name in projects sessions CLAUDE.md settings.json; do
                         _link="$_dir/$_name"

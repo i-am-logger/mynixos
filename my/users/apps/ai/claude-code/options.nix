@@ -10,7 +10,7 @@ let
 in
 {
   options.my.users = lib.mkOption {
-    type = lib.types.attrsOf (lib.types.submodule ({ config, ... }: {
+    type = lib.types.attrsOf (lib.types.submodule (_: {
       options.apps.ai.tools.claude-code = appLib.mkAppOption {
         name = "Claude Code";
         default = false;
@@ -60,7 +60,7 @@ in
               How each account's projects folder (memory and transcripts) is
               shared with ~/.claude/projects. "link": a symlink, made by the
               claudeAccounts step. "bind-mount" (Linux): a bind mount, so a
-              write through ~/.claude-<name>/projects keeps its real path
+              write through ~/.claude/accounts/<name>/projects keeps its real path
               inside the account's folder (Claude Code resolves a symlink and
               then asks permission for a path outside it; decision 0209).
               Retire an account by removing it and switching, which unmounts
@@ -69,15 +69,27 @@ in
             '';
           };
 
+          retiredAccounts = lib.mkOption {
+            type = lib.types.listOf (lib.types.strMatching "[a-z0-9][a-z0-9-]*");
+            default = [ ];
+            description = ''
+              Accounts given up: at boot each old ~/.claude-<name> folder is
+              moved to ~/.claude/archive/accounts/<date>/<name>, never
+              deleted, and never mounted again. A name can't also be in
+              `accounts`.
+            '';
+          };
+
           accounts = lib.mkOption {
             type = lib.types.listOf (lib.types.strMatching "[a-z0-9][a-z0-9-]*");
             default = [ ];
             description = ''
               Extra Claude Code accounts. Each name gets its own folder,
-              ~/.claude-<name>, to run with CLAUDE_CONFIG_DIR pointing at it;
-              the default account keeps ~/.claude and runs with
-              CLAUDE_CONFIG_DIR unset. Each folder is persisted like
-              ~/.claude, and holds that account's login (.claude.json,
+              ~/.claude/accounts/<name> (decision 0251), to run with
+              CLAUDE_CONFIG_DIR pointing at it; the default account keeps
+              ~/.claude and runs with CLAUDE_CONFIG_DIR unset. The folders sit
+              inside the persisted ~/.claude, and each holds that account's
+              login (.claude.json,
               .credentials.json); projects, sessions, CLAUDE.md and
               settings.json in it are links to ~/.claude's. Names are one
               path segment and unique. An empty list changes nothing.
@@ -86,11 +98,6 @@ in
         };
       };
 
-      # One more persisted folder per account, merged with the ".claude"
-      # default (mkOptionDefault, the default's own priority; an ordinary
-      # definition would replace ".claude" instead).
-      config.apps.ai.tools.claude-code.persistedDirectories = lib.mkOptionDefault
-        (map (n: ".claude-${n}") config.apps.ai.tools.claude-code.accounts);
     }));
   };
 }
