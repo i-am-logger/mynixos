@@ -485,6 +485,11 @@
         vm-desktop-memory-io = import ./tests/vm-desktop-memory-io.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # An empty incus network pid file is cleared before incus starts (IN1b):
+        #   nix build .#tests.<system>.vm-incus-pidfile -L
+        vm-incus-pidfile = import ./tests/vm-incus-pidfile.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

@@ -5,7 +5,7 @@
 # never DELETES anything: a pool, a NAT bridge and a default profile wiring the
 # two together, so `incus launch images:debian/13 c1` works on first boot.
 # Instances themselves are not declared here (preseed has no instances).
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 
 let
   cfg = config.my.virtualisation.incus;
@@ -56,6 +56,18 @@ in
     # nixpkgs refuses Incus on an iptables firewall ("Incus on NixOS is
     # unsupported using iptables"). mkDefault, so a host can still say
     # otherwise -- and then gets nixpkgs' assertion, which is the honest result.
+    # IN1b: an interrupted stop can leave a network's dnsmasq.pid empty in the persisted
+    # /var/lib/incus. incus then fails to read it as YAML, so incus-preseed fails at every boot and
+    # the bridge has no DHCP or DNS. Only an empty file is removed, as root before incus starts: a
+    # non-empty one names a dnsmasq that outlives a restart (KillMode=process) and is re-adopted.
+    systemd.services.incus.serviceConfig.ExecStartPre = [
+      "+${pkgs.writeShellScript "incus-clear-empty-pid-files" ''
+        networks=/var/lib/incus/networks
+        [ -d "$networks" ] || exit 0
+        ${pkgs.findutils}/bin/find "$networks" -mindepth 2 -maxdepth 2 -name dnsmasq.pid -size 0 -print -delete
+      ''}"
+    ];
+
     networking.nftables.enable = lib.mkDefault true;
 
     # The bridge's DHCP and DNS (Incus' own dnsmasq) must be reachable from the
