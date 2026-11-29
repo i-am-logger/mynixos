@@ -480,6 +480,11 @@
         vm-helix-switch = import ./tests/vm-helix-switch.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # The desktop's memory, a slow disk's own dirty limit, and the build dir (LD2d):
+        #   nix build .#tests.<system>.vm-desktop-memory-io -L
+        vm-desktop-memory-io = import ./tests/vm-desktop-memory-io.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

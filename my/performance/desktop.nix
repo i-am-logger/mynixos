@@ -7,7 +7,22 @@
 let
   cfg = config.my.performance.desktop;
   pin = lib.optionalAttrs (cfg.allowedCPUs != null) { AllowedCPUs = cfg.allowedCPUs; };
-  desktop = { CPUWeight = 10000; IOWeight = 1000; } // pin;
+  mib = n: "${toString n}M";
+  # LD2d: the desktop's memory is protected from reclaim and never swapped (measured: Hyprland had
+  # 61 MB in zram against 49 MB resident).
+  memory = {
+    MemoryMin = mib cfg.memoryMinimumMebibytes;
+    MemoryLow = mib cfg.memoryLowMebibytes;
+    MemorySwapMax = 0;
+  };
+  # A child's protection is bounded by its ancestors', so they carry the sum beneath them: the
+  # login scope and the user manager (which holds desktop.slice).
+  carried = factor: {
+    MemoryMin = mib (factor * cfg.memoryMinimumMebibytes);
+    MemoryLow = mib (factor * cfg.memoryLowMebibytes);
+  };
+  users = lib.max 1 (lib.length (lib.attrNames (import ../../lib/active-users.nix lib config.my.users)));
+  desktop = { CPUWeight = 10000; IOWeight = 1000; } // pin // memory;
   intoDesktop = {
     overrideStrategy = "asDropin";
     serviceConfig.Slice = "desktop.slice";
@@ -28,10 +43,23 @@ in
       };
       # The release slots are transient (systemd-run): a prefix drop-in reaches every one.
       services.nix-daemon.serviceConfig.CPUWeight = "idle";
-      # AllowedCPUs in a user slice needs cpuset delegated to the user manager.
-      services."user@" = lib.mkIf (cfg.allowedCPUs != null) {
+      # The user manager carries desktop.slice's protection; AllowedCPUs in a user slice needs
+      # cpuset delegated to it.
+      services."user@" = {
         overrideStrategy = "asDropin";
-        serviceConfig.Delegate = "cpu cpuset io memory pids";
+        serviceConfig = carried 1 // lib.optionalAttrs (cfg.allowedCPUs != null) {
+          Delegate = "cpu cpuset io memory pids";
+        };
+      };
+      slices = {
+        "user-" = {
+          overrideStrategy = "asDropin";
+          sliceConfig = carried 2;
+        };
+        user = {
+          overrideStrategy = "asDropin";
+          sliceConfig = carried (2 * users);
+        };
       };
 
       user.slices = {

@@ -2014,6 +2014,90 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # LD2d: my/performance owns the dirty-page limits, by sysctl (8/3); the kernel command line
+  # carries none, and a limit set anywhere else is refused, paired with my/performance's own.
+  dirty-limits-one-owner = evalClauses "dirty-limits-one-owner"
+    {
+      networking.hostName = "test-dirty";
+      my.performance.enable = true;
+      my.hardware.memory.optimization.enable = true;
+    }
+    (config: {
+      noCommandLine = !(lib.any (p: lib.hasInfix "vm.dirty" p) config.boot.kernelParams);
+      ratio = config.boot.kernel.sysctl."vm.dirty_ratio" == 8;
+      background = config.boot.kernel.sysctl."vm.dirty_background_ratio" == 3;
+    });
+  dirty-limits-refused-elsewhere =
+    let
+      eval = extra: (lib.nixosSystem {
+        inherit specialArgs;
+        modules = baseModules ++ [ baseConfig { networking.hostName = "test-dirty-2"; my.performance.enable = true; } extra ];
+      }).config;
+      failing = c: builtins.filter (a: !a.assertion && lib.hasInfix "vm.dirty" a.message) c.assertions;
+    in
+    if failing (eval { }) != [ ] then builtins.throw "FAIL: module-eval-dirty-limits-refused-elsewhere -- my/performance's own limits are refused: ${lib.concatMapStringsSep "; " (a: a.message) (failing (eval { }))}"
+    else if failing (eval { boot.kernel.sysctl."vm.dirty_ratio" = 20; }) == [ ] then builtins.throw "FAIL: module-eval-dirty-limits-refused-elsewhere -- a dirty limit set outside my/performance was accepted"
+    else pkgs.runCommand "module-eval-dirty-limits-refused-elsewhere" { } "echo PASS; touch $out";
+
+  # LD2d: Nix builds in an explicit build dir on the store's disk, never under a write-limited
+  # filesystem; a build path there is refused, paired with one elsewhere.
+  nix-build-dir-explicit = evalClauses "nix-build-dir-explicit"
+    { networking.hostName = "test-build-dir"; }
+    (config: { buildDir = (config.nix.settings.build-dir or null) == "/nix/var/nix/builds"; });
+  build-paths-refused-on-limited-disk =
+    let
+      uuid = "11111111-2222-3333-4444-555555555555";
+      eval = paths: (lib.nixosSystem {
+        inherit specialArgs;
+        modules = baseModules ++ [
+          baseConfig
+          {
+            networking.hostName = "test-build-paths";
+            fileSystems."/data" = { device = "/dev/disk/by-uuid/${uuid}"; fsType = "btrfs"; };
+            my.performance = {
+              writebackLimits = [{ filesystemUuid = uuid; maxMebibytes = 64; }];
+              buildPaths = paths;
+            };
+          }
+        ];
+      }).config;
+      failing = c: builtins.filter (a: !a.assertion && lib.hasInfix "buildPaths" a.message) c.assertions;
+    in
+    if failing (eval [ "/home/someone/.build" ]) != [ ] then builtins.throw "FAIL: module-eval-build-paths-refused-on-limited-disk -- a build path off the limited disk is refused"
+    else if failing (eval [ "/data/build" ]) == [ ] then builtins.throw "FAIL: module-eval-build-paths-refused-on-limited-disk -- a build path on the limited disk was accepted"
+    else pkgs.runCommand "module-eval-build-paths-refused-on-limited-disk" { } "echo PASS; touch $out";
+
+  # LD2d: a write-limited filesystem gets a oneshot bound to its mount, which sets its bdi's limit.
+  writeback-limit-unit = evalClauses "writeback-limit-unit"
+    {
+      networking.hostName = "test-writeback";
+      fileSystems."/data" = { device = "/dev/disk/by-uuid/11111111-2222-3333-4444-555555555555"; fsType = "btrfs"; };
+      my.performance.writebackLimits = [{ filesystemUuid = "11111111-2222-3333-4444-555555555555"; maxMebibytes = 64; }];
+    }
+    (config:
+      let u = config.systemd.services."writeback-limit-data" or { }; in {
+        bound = lib.elem "data.mount" (u.bindsTo or [ ]);
+        wanted = lib.elem "data.mount" (u.wantedBy or [ ]);
+      });
+
+  # LD2d: the desktop's memory is protected from reclaim and never swapped, in the login scopes
+  # and desktop.slice, with the protection carried by their ancestors.
+  desktop-memory-protected = evalClauses "desktop-memory-protected"
+    { networking.hostName = "test-desktop-memory"; my.performance.desktop.enable = true; }
+    (config:
+      let
+        scope = lib.splitString "\n" (config.systemd.units."session-.scope".text or "");
+        slice = config.systemd.user.slices.desktop.sliceConfig or { };
+      in
+      {
+        scopeMin = lib.elem "MemoryMin=1024M" scope;
+        scopeLow = lib.elem "MemoryLow=2048M" scope;
+        scopeNoSwap = lib.elem "MemorySwapMax=0" scope;
+        sliceMin = (slice.MemoryMin or "") == "1024M";
+        sliceNoSwap = (slice.MemorySwapMax or null) == 0;
+        manager = (config.systemd.services."user@".serviceConfig.MemoryMin or "") == "1024M";
+      });
+
   # BL2: my.boot.defaultSpecialisation must name a specialisation of the host; a stray name is
   # refused, paired with the same name defined as a specialisation.
   boot-default-specialisation-refused =

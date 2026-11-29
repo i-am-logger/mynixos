@@ -43,6 +43,16 @@
             CPUWeight=idle, which runs only when nothing else wants the CPU. timing.slice keeps
             normal weight for timed runs. It reaches ssh logins too, so run nothing heavy there
           '';
+          memoryMinimumMebibytes = lib.mkOption {
+            type = lib.types.ints.unsigned;
+            default = 1024;
+            description = "Memory the login scopes and desktop.slice each keep under any pressure (MemoryMin), in MiB.";
+          };
+          memoryLowMebibytes = lib.mkOption {
+            type = lib.types.ints.unsigned;
+            default = 2048;
+            description = "Memory they keep unless nothing else can be reclaimed (MemoryLow), in MiB. Neither ever swaps.";
+          };
           allowedCPUs = lib.mkOption {
             type = lib.types.nullOr (lib.types.strMatching "[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*");
             default = null;
@@ -53,6 +63,44 @@
               still run there. null pins nothing.
             '';
           };
+        };
+
+        writebackLimits = lib.mkOption {
+          type = lib.types.listOf (lib.types.submodule {
+            options = {
+              filesystemUuid = lib.mkOption {
+                type = lib.types.strMatching "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+                description = "The filesystem's UUID; it must be a fileSystems entry's device (by-uuid or UUID=).";
+              };
+              maxMebibytes = lib.mkOption {
+                type = lib.types.ints.positive;
+                example = 256;
+                description = "Most dirty data this filesystem may hold (its bdi's max_bytes), in MiB.";
+              };
+              strict = lib.mkOption {
+                type = lib.types.bool;
+                default = true;
+                description = "Hold it to its own limit even while the system's is not reached (strict_limit).";
+              };
+            };
+          });
+          default = [ ];
+          description = ''
+            Filesystems on a slow disk whose dirty data is held to a limit of its own (LD2d), so their
+            backlog can't fill the system's shared dirty limit and stall writes to every other disk.
+            A oneshot bound to the mount sets its writeback device's limit: btrfs writes back through
+            its own bdi (/sys/fs/btrfs/<uuid>/bdi), anything else through its block device's.
+          '';
+        };
+
+        buildPaths = lib.mkOption {
+          type = lib.types.listOf (lib.types.strMatching "/.+");
+          default = [ ];
+          example = [ "/home/someone/Code/.build" ];
+          description = ''
+            Where this host's builds and VM tests write, beside Nix's build-dir and the store. None
+            of them may be on a writebackLimits filesystem (an eval error).
+          '';
         };
 
         panes.budget = lib.mkOption {

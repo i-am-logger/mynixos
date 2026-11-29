@@ -18,23 +18,7 @@ in
       '';
     };
 
-    dirtyRatio = mkOption {
-      type = types.int;
-      default = 5;
-      description = ''
-        Percentage of system memory that can be filled with dirty pages before processes are forced to write.
-        Default: 5 (free memory faster)
-      '';
-    };
-
-    dirtyBackgroundRatio = mkOption {
-      type = types.int;
-      default = 2;
-      description = ''
-        Percentage of system memory that can be filled with dirty pages before background writeback starts.
-        Default: 2 (proactive background writeback)
-      '';
-    };
+    # The dirty-page limits are my/performance's alone, by sysctl (LD2d): no option here.
 
     hugepages = mkOption {
       type = types.enum [ "always" "madvise" "never" ];
@@ -53,8 +37,6 @@ in
     # Memory management kernel parameters
     boot.kernelParams = [
       "vm.swappiness=${toString cfg.swappiness}"
-      "vm.dirty_ratio=${toString cfg.dirtyRatio}"
-      "vm.dirty_background_ratio=${toString cfg.dirtyBackgroundRatio}"
       "transparent_hugepage=${cfg.hugepages}"
     ];
   };
