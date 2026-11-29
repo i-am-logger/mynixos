@@ -448,6 +448,11 @@
         vm-ssh-host-keys = import ./tests/vm-ssh-host-keys.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # A boot install clears the firmware's pinned default entry (BL1):
+        #   nix build .#tests.<system>.vm-boot-default-pin -L
+        vm-boot-default-pin = import ./tests/vm-boot-default-pin.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L
