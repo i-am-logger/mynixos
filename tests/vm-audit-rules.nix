@@ -1,9 +1,6 @@
-# The locked audit rule set is in the kernel after boot, and a switch that
-# changes the rules leaves it loaded and locked (S3).
-#
-# my.security.auditRules locks the set (-e 2), which can't be reloaded, so the
-# loader runs once at boot and a switch never restarts or stops it. Before S3
-# the loader was turned off entirely and the kernel held no rules at all.
+# The audit rule set is in the kernel after boot (S3), unlocked by default (-e 1, AUD1b), and a switch
+# that changes the rules loads them, with no reboot. A host that sets my.security.auditRules.lock gets
+# -e 2 instead, and then the loader never reloads (module-eval audit-locked).
 #
 # Heavy (boots a VM, needs /dev/kvm) => `tests` output:
 #   nix build .#tests.<sys>.vm-audit-rules -L
@@ -66,11 +63,12 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_unit("audit-rules-nixos.service")
 
-    machine.succeed("auditctl -s | grep -q '^enabled 2'")
+    machine.succeed("auditctl -s | grep -q '^enabled 1'")
     # AUD1 (security's A4): the backlog never stalls a writer, and overload only logs.
     status = machine.succeed("auditctl -s")
     print(status)
-    for want in ["backlog_limit 8192", "backlog_wait_time 0", "failure 1", "enabled 2"]:
+    # AUD1b: 262144 read back also proves the kernel didn't cap it.
+    for want in ["backlog_limit 262144", "backlog_wait_time 0", "failure 1", "enabled 1"]:
         assert any(l.strip() == want for l in status.splitlines()), f"auditctl -s lacks '{want}'"
     machine.succeed("auditctl -l | grep -q 'key=root_commands'")
     machine.succeed("auditctl -l | grep -q -- '-k boot$'")
@@ -78,8 +76,9 @@ pkgs.testers.runNixOSTest {
     machine.succeed("/run/current-system/specialisation/changed/bin/switch-to-configuration test")
 
     machine.succeed("systemctl is-active audit-rules-nixos.service")
-    machine.succeed("auditctl -s | grep -q '^enabled 2'")
+    machine.succeed("auditctl -s | grep -q '^enabled 1'")
     machine.succeed("auditctl -l | grep -q 'key=root_commands'")
-    machine.fail("auditctl -l | grep -q vm_test_changed")
+    # AUD1b: unlocked, so the switch loaded the changed rule live.
+    machine.succeed("auditctl -l | grep -q vm_test_changed")
   '';
 }

@@ -1968,15 +1968,15 @@ in
       otherWatchesKept = builtins.elem "-w /boot/ -p wa -k boot" config.security.audit.rules;
     });
 
-  # S3: the locked rule set loads once at boot. A switch must not restart the
-  # loader (an immutable set can't be reloaded), so the unit runs but never
-  # restarts; the upstream augenrules unit stays off.
+  # S3: a locked rule set (auditRules.lock, AUD1b) loads once at boot. A switch must not restart
+  # the loader (an immutable set can't be reloaded), so the unit runs but never restarts; the
+  # upstream augenrules unit stays off.
   audit-rules-load-at-boot = evalClauses "audit-rules-load-at-boot"
     {
       networking.hostName = "test-audit-rules-load-at-boot";
       my.security = {
         enable = true;
-        auditRules.enable = true;
+        auditRules = { enable = true; lock = true; };
       };
     }
     (config: {
@@ -2058,6 +2058,24 @@ in
         noPolicies = !(units ? radicle-policies);
         noIdentity = !(units ? radicle-identity);
       });
+
+  # AUD1b: audit is unlocked by default (-e 1), so a switch loads changed rules; a host can lock it
+  # again (-e 2), and then the loader never reloads. The backlog and its wait are defaults a host
+  # can override.
+  audit-unlocked = evalClauses "audit-unlocked"
+    (lib.recursiveUpdate (herdrUser { } { }) { my.security = { enable = true; auditRules.enable = true; }; })
+    (config: {
+      unlocked = config.security.audit.enable == true;
+      reloads = config.systemd.services.audit-rules-nixos.restartIfChanged;
+      backlog = config.security.audit.backlogLimit == 262144;
+      noWait = lib.elem "--backlog_wait_time 0" config.security.audit.rules;
+    });
+  audit-locked = evalClauses "audit-locked"
+    (lib.recursiveUpdate (herdrUser { } { }) { my.security = { enable = true; auditRules = { enable = true; lock = true; }; }; })
+    (config: {
+      locked = config.security.audit.enable == "lock";
+      noReload = !config.systemd.services.audit-rules-nixos.restartIfChanged;
+    });
 
   # LD2d: my/performance owns the dirty-page limits, by sysctl (8/3); the kernel command line
   # carries none, and a limit set anywhere else is refused, paired with my/performance's own.

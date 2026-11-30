@@ -181,14 +181,15 @@ in
       security = {
         auditd.enable = true;
         audit = {
-          enable = "lock";
+          # AUD1b: unlocked unless the host locks it (-e 2), so a switch loads changed rules.
+          enable = if cfg.auditRules.lock then "lock" else true;
           # AUD1 (.build/core-myoslabs/kbh1/diagnosis.md, security's A1-A4): a full backlog never makes
           # a writer wait (that stalled the machine); records past it are dropped and counted, and the
-          # failure mode only logs (printk). It takes effect at the next boot: the set is locked.
-          backlogLimit = 8192;
+          # failure mode only logs (printk). Unlocked (AUD1b), a switch applies it; locked, the next boot does.
+          backlogLimit = cfg.auditRules.backlogLimit;
           failureMode = "printk";
           rules = [
-            "--backlog_wait_time 0"
+            "--backlog_wait_time ${toString cfg.auditRules.backlogWaitTime}"
 
             # Root executions (all architectures)
             "-a exit,always -F arch=b64 -F euid=0 -S execve -k root_commands"
@@ -267,7 +268,8 @@ in
         # The upstream augenrules unit stays off; it reads /etc/audit instead.
         services.audit-rules.enable = false;
         services.audit-rules-nixos = {
-          restartIfChanged = false;
+          # Unlocked (AUD1b), a switch reloads changed rules; a locked set can't be, so then never.
+          restartIfChanged = !cfg.auditRules.lock;
           stopIfChanged = false;
           after = [ "local-fs.target" "systemd-tmpfiles-setup.service" ];
         };

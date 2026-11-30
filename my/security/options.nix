@@ -23,6 +23,20 @@
 
         auditRules = {
           enable = lib.mkEnableOption "audit rules";
+          lock = lib.mkEnableOption ''
+            locking the audit rule set (-e 2, AUD1b): it is then immutable until the next boot, so a switch
+            can't load changed rules. Off, the set is -e 1 and a switch loads changed rules live
+          '';
+          backlogLimit = lib.mkOption {
+            type = lib.types.ints.positive;
+            default = 262144;
+            description = "Records the kernel holds for auditd before it drops and counts them (AUD1b).";
+          };
+          backlogWaitTime = lib.mkOption {
+            type = lib.types.ints.unsigned;
+            default = 0;
+            description = "How long a writer waits when the backlog is full; 0 never stalls one (AUD1).";
+          };
         };
 
         nopasswdRebuild = lib.mkEnableOption "NOPASSWD sudo for nixos-rebuild (skips YubiKey touch on rebuild)";
