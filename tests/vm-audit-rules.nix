@@ -67,6 +67,11 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("audit-rules-nixos.service")
 
     machine.succeed("auditctl -s | grep -q '^enabled 2'")
+    # AUD1 (security's A4): the backlog never stalls a writer, and overload only logs.
+    status = machine.succeed("auditctl -s")
+    print(status)
+    for want in ["backlog_limit 8192", "backlog_wait_time 0", "failure 1", "enabled 2"]:
+        assert any(l.strip() == want for l in status.splitlines()), f"auditctl -s lacks '{want}'"
     machine.succeed("auditctl -l | grep -q 'key=root_commands'")
     machine.succeed("auditctl -l | grep -q -- '-k boot$'")
 

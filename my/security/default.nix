@@ -175,70 +175,77 @@ in
     # Audit rules configuration
     (mkIf (cfg.enable && cfg.auditRules.enable) {
       # Enable kernel-level audit system
-      boot.kernelParams = [
-        "audit_backlog_limit=2048"
-        "audit=1"
-      ];
+      # The backlog limit comes from security.audit.backlogLimit, not a kernel parameter (AUD1).
+      boot.kernelParams = [ "audit=1" ];
 
       security = {
         auditd.enable = true;
-        audit.enable = "lock";
-        audit.rules = [
-          # Root executions (all architectures)
-          "-a exit,always -F arch=b64 -F euid=0 -S execve -k root_commands"
-          "-a exit,always -F arch=b32 -F euid=0 -S execve -k root_commands"
+        audit = {
+          enable = "lock";
+          # AUD1 (.build/core-myoslabs/kbh1/diagnosis.md, security's A1-A4): a full backlog never makes
+          # a writer wait (that stalled the machine); records past it are dropped and counted, and the
+          # failure mode only logs (printk). It takes effect at the next boot: the set is locked.
+          backlogLimit = 8192;
+          failureMode = "printk";
+          rules = [
+            "--backlog_wait_time 0"
 
-          # All user executions (comprehensive process monitoring)
-          "-a exit,always -F arch=b64 -S execve -k user_commands"
-          "-a exit,always -F arch=b32 -S execve -k user_commands"
+            # Root executions (all architectures)
+            "-a exit,always -F arch=b64 -F euid=0 -S execve -k root_commands"
+            "-a exit,always -F arch=b32 -F euid=0 -S execve -k root_commands"
 
-          # File modifications and deletions
-          "-a exit,always -F arch=b64 -S unlink,unlinkat,rename,renameat,rmdir,truncate,ftruncate -k file_deletion"
-          "-a exit,always -F arch=b32 -S unlink,unlinkat,rename,renameat,rmdir,truncate,ftruncate -k file_deletion"
+            # All user executions (comprehensive process monitoring)
+            "-a exit,always -F arch=b64 -S execve -k user_commands"
+            "-a exit,always -F arch=b32 -S execve -k user_commands"
 
-          # Permission changes
-          "-a exit,always -F arch=b64 -S chmod,fchmod,fchmodat,chown,fchown,fchownat,setxattr,lsetxattr,fsetxattr -k perm_mod"
-          "-a exit,always -F arch=b32 -S chmod,fchmod,fchmodat,chown,fchown,fchownat,setxattr,lsetxattr,fsetxattr -k perm_mod"
+            # File modifications and deletions
+            "-a exit,always -F arch=b64 -S unlink,unlinkat,rename,renameat,rmdir,truncate,ftruncate -k file_deletion"
+            "-a exit,always -F arch=b32 -S unlink,unlinkat,rename,renameat,rmdir,truncate,ftruncate -k file_deletion"
 
-          # Module loading
-          "-a exit,always -F arch=b64 -S init_module,finit_module,delete_module -k modules"
-          "-a exit,always -F arch=b32 -S init_module,finit_module,delete_module -k modules"
+            # Permission changes
+            "-a exit,always -F arch=b64 -S chmod,fchmod,fchmodat,chown,fchown,fchownat,setxattr,lsetxattr,fsetxattr -k perm_mod"
+            "-a exit,always -F arch=b32 -S chmod,fchmod,fchmodat,chown,fchown,fchownat,setxattr,lsetxattr,fsetxattr -k perm_mod"
 
-          # System time changes
-          "-a exit,always -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time_change"
-          "-a exit,always -F arch=b32 -S adjtimex,settimeofday,clock_settime -k time_change"
+            # Module loading
+            "-a exit,always -F arch=b64 -S init_module,finit_module,delete_module -k modules"
+            "-a exit,always -F arch=b32 -S init_module,finit_module,delete_module -k modules"
 
-          # Mount operations
-          "-a exit,always -F arch=b64 -S mount,umount2 -k mount"
-          "-a exit,always -F arch=b32 -S mount,umount2 -k mount"
+            # System time changes
+            "-a exit,always -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time_change"
+            "-a exit,always -F arch=b32 -S adjtimex,settimeofday,clock_settime -k time_change"
 
-          # User/group changes
-          "-w /etc/passwd -p wa -k identity"
-          "-w /etc/group -p wa -k identity"
-          "-w /etc/shadow -p wa -k identity"
+            # Mount operations
+            "-a exit,always -F arch=b64 -S mount,umount2 -k mount"
+            "-a exit,always -F arch=b32 -S mount,umount2 -k mount"
 
-          # Sudoers file changes
-          "-w /etc/sudoers -p wa -k sudoers"
-          "-w /etc/sudoers.d/ -p wa -k sudoers"
+            # User/group changes
+            "-w /etc/passwd -p wa -k identity"
+            "-w /etc/group -p wa -k identity"
+            "-w /etc/shadow -p wa -k identity"
 
-          # System configuration (NixOS specific): the /etc/nixos watch is
-          # appended below, only where /etc/nixos is a directory of its own.
-          "-w /boot/ -p wa -k boot"
+            # Sudoers file changes
+            "-w /etc/sudoers -p wa -k sudoers"
+            "-w /etc/sudoers.d/ -p wa -k sudoers"
 
-          # Login/logout events
-          "-w /var/log/lastlog -p wa -k logins"
+            # System configuration (NixOS specific): the /etc/nixos watch is
+            # appended below, only where /etc/nixos is a directory of its own.
+            "-w /boot/ -p wa -k boot"
 
-          # Session events
-          "-w /var/run/utmp -p wa -k session"
-          "-w /var/log/wtmp -p wa -k session"
-          "-w /var/log/btmp -p wa -k session"
-          # Note: -e 2 (immutable) is added automatically by NixOS when enable = "lock"
-        ]
-        # With my.system.etcNixos.link, /etc/nixos is a link to a checkout the
-        # user owns and edits by design, so a write watch there is either the
-        # link itself (a dir watch does not follow it) or every git and editor
-        # write; the checkout's git history is the audit trail instead.
-        ++ optional (config.my.system.etcNixos.link == null) "-w /etc/nixos/ -p wa -k nixos_config";
+            # Login/logout events
+            "-w /var/log/lastlog -p wa -k logins"
+
+            # Session events
+            "-w /var/run/utmp -p wa -k session"
+            "-w /var/log/wtmp -p wa -k session"
+            "-w /var/log/btmp -p wa -k session"
+            # Note: -e 2 (immutable) is added automatically by NixOS when enable = "lock"
+          ]
+          # With my.system.etcNixos.link, /etc/nixos is a link to a checkout the
+          # user owns and edits by design, so a write watch there is either the
+          # link itself (a dir watch does not follow it) or every git and editor
+          # write; the checkout's git history is the audit trail instead.
+          ++ optional (config.my.system.etcNixos.link == null) "-w /etc/nixos/ -p wa -k nixos_config";
+        };
 
         sudo.extraConfig = ''
           Defaults timestamp_timeout=0
