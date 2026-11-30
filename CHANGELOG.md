@@ -5,6 +5,61 @@ All notable changes to mynixos will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.0](https://github.com/i-am-logger/mynixos/compare/mynixos-v0.44.1...mynixos-v0.45.0) (2026-11-30)
+
+
+### Features
+
+* **git:** ignore Claude Code's .claude/worktrees/ in every repo ([e0b00ca](https://github.com/i-am-logger/mynixos/commit/e0b00ca1f1723da915d6f728da7dd7910243bd2f))
+* **apps:** a shell in a herdr pane says which session it is ([ef7c98a](https://github.com/i-am-logger/mynixos/commit/ef7c98a2bbe7085ce380090ed99ebc29e13c9601))
+* **hardware:** a sensors manifest for the desktop (my.hardware.sensors) ([ea9b480](https://github.com/i-am-logger/mynixos/commit/ea9b48061d1d84979c4d486cb222f541f464f132))
+* **infra:** signing services that hold a key their clients can't read ([d1af93d](https://github.com/i-am-logger/mynixos/commit/d1af93deeac78354d219d17980ad6f674986668e))
+* **infra:** a signing service generates its own key ([6ec9432](https://github.com/i-am-logger/mynixos/commit/6ec94322ab8875d8cc25fc0d8ddbec6711de961e))
+* **infra:** a signing service's handler can run the programs it names ([5a97111](https://github.com/i-am-logger/mynixos/commit/5a971118ce2ee5684d361d8017c966ec1612d5e7))
+* **infra:** one signing key serves several repositories, a socket each ([94620d9](https://github.com/i-am-logger/mynixos/commit/94620d98b059dd3b399caba474b07457391e1449))
+* **infra:** the machine declares its releasable signer ([88dc4e4](https://github.com/i-am-logger/mynixos/commit/88dc4e4e383c78ebf49e5d6d63e78a480cf6b354))
+* **claude-code:** account projects folders as bind mounts (accountProjects) ([e0de862](https://github.com/i-am-logger/mynixos/commit/e0de8624de83a5d4f4444f96cade6db45c131208))
+* **apps:** each herdr pane runs in a scope of its own under panes.slice ([9ec24f6](https://github.com/i-am-logger/mynixos/commit/9ec24f682f98af58dda6098efed8fc00f37de368))
+* **claude-code:** a boot check that every account projects bind is there (BR1c) ([440fc7d](https://github.com/i-am-logger/mynixos/commit/440fc7db39357ff2505827865d956c29db40f0af))
+* **dev:** cargo-gc, from a pinned commit (CG2) ([f8ada39](https://github.com/i-am-logger/mynixos/commit/f8ada39d41481ac524802c3cf61fce5a9a7e88a9))
+* **boot:** my.boot.defaultSpecialisation, the systemd-boot default (BL2) ([ef3403c](https://github.com/i-am-logger/mynixos/commit/ef3403c50ca7094c42c1b5e82bde9820cd54d50a))
+* **performance:** the desktop keeps the CPU under build load (LD2e) ([7cb5f01](https://github.com/i-am-logger/mynixos/commit/7cb5f01dd460bdf2655b26a602eeb65eed9f5a0e))
+* **performance:** the desktop's memory, a slow disk's own dirty limit, the build dir (LD2d) ([b9bd14c](https://github.com/i-am-logger/mynixos/commit/b9bd14cb6e2a3a5ffeb5b025a624d6d526159f6e))
+* **network,radicle:** every machine connected by its configuration alone (RD8) ([8f88951](https://github.com/i-am-logger/mynixos/commit/8f88951f688c3db2589dfd5828bdee339cbc2d6f))
+
+
+### Bug Fixes
+
+* **devenv:** a non-empty lock at its path no longer hangs evaluation ([9c31111](https://github.com/i-am-logger/mynixos/commit/9c31111000c4e99a30f9dddb7983cde3b684fc83))
+* **core:** the system Nix no longer hangs on a non-empty lock at its path ([b3e9381](https://github.com/i-am-logger/mynixos/commit/b3e938192303add7be0a908e3a0afdb7560a372b))
+* **nix:** stale locks are told by what their path names, on NFS too ([3a89e65](https://github.com/i-am-logger/mynixos/commit/3a89e6586c98ec7fb766adfeea2a276ff13d1af1))
+* **yubico:** a switch that changes system packages no longer stops pcscd ([d29cea3](https://github.com/i-am-logger/mynixos/commit/d29cea32776ee26579940511606c751660adcd57))
+* **radicle:** CI with no served reports declares no nginx account ([7b884c8](https://github.com/i-am-logger/mynixos/commit/7b884c8f15580e68a949bea4bb9616cf29014112))
+* **rke2:** an airgapped node starts, and shuts down clean ([f1d0ba1](https://github.com/i-am-logger/mynixos/commit/f1d0ba1c16faa6cfec1e24d51c7d637b94464dc8))
+* **security:** the locked audit rules load at boot (S3) ([1f4a914](https://github.com/i-am-logger/mynixos/commit/1f4a914d000c1831b9f98c7244e987f3ca24dab5))
+* **claude-code:** a bind-mounted account folder is skipped silently ([dc90d50](https://github.com/i-am-logger/mynixos/commit/dc90d501fe676fb06560c8d7f76f5566fa4ef26f))
+* **infra:** a signing instance taken out leaves no socket file behind ([bc577e4](https://github.com/i-am-logger/mynixos/commit/bc577e46bf23b1e418828b18ef0130009ea94fbb))
+* **storage:** a machine keeps its id across reboots ([12ac5c7](https://github.com/i-am-logger/mynixos/commit/12ac5c7c28067d02852b11d2e4f1eee5e8c70340))
+* **storage:** machine-id commit runs only while there is an id to commit ([2358fc1](https://github.com/i-am-logger/mynixos/commit/2358fc1cdb543465865c077aba3f9d40fe223259))
+* **scripts:** the pre-push guard checks the pushed commit, not the working tree ([168091c](https://github.com/i-am-logger/mynixos/commit/168091c2d3b392d0cd920248411901febfbfd4c3))
+* **performance:** user services don't inherit the user manager's OOM shield ([c883723](https://github.com/i-am-logger/mynixos/commit/c8837239a6493f8694984f604f361efae9d374f7))
+* **scripts:** the pre-push guard runs each pushed commit's nix flake check ([c117642](https://github.com/i-am-logger/mynixos/commit/c117642745ce7ca09ae5a2203e88ddfb430a478f))
+* **scripts:** the guard's flake check reads the pushed commit from git ([c58e87d](https://github.com/i-am-logger/mynixos/commit/c58e87d97215a84c65abb9f5e6a6561c1e42dca2))
+* **security:** the passwordless rebuild is pinned to rebuild-system's lines (S2b) ([cf178c5](https://github.com/i-am-logger/mynixos/commit/cf178c55101ec62ade508854d02fe65d27777f3f))
+* **scripts:** the pre-push guard checks every commit a push adds ([3a08796](https://github.com/i-am-logger/mynixos/commit/3a087962175071d7101558721ae57dadb9d0d6d7))
+* **flake:** Home Manager pinned by commit, not by the fork's branch (MN1) ([89f9130](https://github.com/i-am-logger/mynixos/commit/89f9130463f00e749887bf4162cd67c3a7cdefaa))
+* **flake:** every input pinned by commit, none following a branch (MN2) ([cf59f28](https://github.com/i-am-logger/mynixos/commit/cf59f289145f247b5598408935f147313e08f0f8))
+* clear the four deprecation warnings on the current nixpkgs (IV95) ([7797b62](https://github.com/i-am-logger/mynixos/commit/7797b62616d7ca1cb326c2ee157539cfbeaee74f))
+* **scripts:** the guard leaves host builds to check-hosts.sh (PP1d) ([4f7e89e](https://github.com/i-am-logger/mynixos/commit/4f7e89eee17b737682c1e82518242ff451f357b4))
+* **claude-code:** accounts under ~/.claude/accounts, booting without a cycle (BR1c) ([1ca1eab](https://github.com/i-am-logger/mynixos/commit/1ca1eabf64aa650e3cc167c71ea7b21ed36373b5))
+* **openssh:** persist only the host keys, so sshd starts on a fresh /persist (SSH1) ([a46f247](https://github.com/i-am-logger/mynixos/commit/a46f247d43b089fb63ded7e8b1cae8f2819d2f71))
+* **boot:** a boot install clears the firmware's pinned default entry (BL1) ([9b45706](https://github.com/i-am-logger/mynixos/commit/9b45706fd9c108bb2e62a93969d3ad1839e4fc15))
+* **gptfdisk:** sgdisk flushes only its own target, not every disk (LD2s) ([96c6328](https://github.com/i-am-logger/mynixos/commit/96c6328d0b2b4da8894dc8169881fb4f22ef9c8e))
+* **incus:** clear an empty network pid file before incus starts (IN1b) ([aae74ff](https://github.com/i-am-logger/mynixos/commit/aae74ff08adc0388f2367bbadeeddf294b60f8dc))
+* **incus:** the preseed makes the pool's source, after its mount (IN1e) ([bbdf9a6](https://github.com/i-am-logger/mynixos/commit/bbdf9a60806f33eac4866ab702417f672b3f421f))
+* **network:** the side tailnet's join never ends failed, and it uploads no logs (RD8f) ([6b5225a](https://github.com/i-am-logger/mynixos/commit/6b5225ac34706999d3ca1c9ec687439dc693274c))
+* **radicle:** seeded repositories are fetched on the node's events (RD8h, RD8i) ([fd8818f](https://github.com/i-am-logger/mynixos/commit/fd8818fb3db704d87939d44825e8f6db477c7530))
+
 ## [0.44.1](https://github.com/i-am-logger/mynixos/compare/mynixos-v0.44.0...mynixos-v0.44.1) (2026-11-28)
 
 
