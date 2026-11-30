@@ -5,6 +5,14 @@ All notable changes to mynixos will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.2](https://github.com/i-am-logger/mynixos/compare/mynixos-v0.45.1...mynixos-v0.45.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **security:** a full audit backlog never stalls a writer (AUD1) ([517c3a9](https://github.com/i-am-logger/mynixos/commit/517c3a961a078e6e921a68ce1cc643076bc7f337))
+* **security:** audit unlocked by default, a 262144 backlog, and changed rules load on a switch (AUD1b) ([7b44a3e](https://github.com/i-am-logger/mynixos/commit/7b44a3ef5260b33017ee4392c59ec27368f2e9f4))
+
 ## [0.45.1](https://github.com/i-am-logger/mynixos/compare/mynixos-v0.45.0...mynixos-v0.45.1) (2026-11-30)
 
 
