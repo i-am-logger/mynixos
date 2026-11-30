@@ -41,7 +41,52 @@
                 alias = lib.mkOption {
                   type = lib.types.nullOr lib.types.str;
                   default = null;
-                  description = "Node alias in gossip; defaults to the user name.";
+                  description = "Node alias in gossip, and a generated key's; defaults to <user>@<hostname>.";
+                };
+                proxy = lib.mkOption {
+                  type = lib.types.nullOr (lib.types.strMatching "[0-9.]+:[0-9]+");
+                  default = null;
+                  example = "127.0.0.1:1055";
+                  description = ''
+                    A SOCKS5 proxy every outbound connection goes through (radicle's global `proxy`), such
+                    as the side tailnet's (my.network.tailnet.side). It's global, so the node reaches its
+                    `connect` peers over that one network.
+                  '';
+                };
+                seed = lib.mkOption {
+                  type = lib.types.listOf (lib.types.submodule {
+                    options = {
+                      rid = lib.mkOption {
+                        type = lib.types.strMatching "rad:z[1-9A-HJ-NP-Za-km-z]+";
+                        description = "The repository's ID.";
+                      };
+                      scope = lib.mkOption {
+                        type = lib.types.enum [ "all" "followed" ];
+                        default = "all";
+                        description = "Whose refs to replicate: everyone's, or only followed peers'.";
+                      };
+                    };
+                  });
+                  default = [ ];
+                  description = ''
+                    Repositories this node seeds: radicle-policies runs `rad seed` for each, which also
+                    fetches it. Idempotent; it removes nothing it didn't add.
+                  '';
+                };
+                follow = lib.mkOption {
+                  type = lib.types.attrsOf (lib.types.strMatching "z6Mk[1-9A-HJ-NP-Za-km-z]+");
+                  default = { };
+                  example = { ads-dev1 = "z6Mk…"; };
+                  description = "Peers this node follows, alias to NID (`rad follow`). NIDs are public keys.";
+                };
+                identity.generate = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = ''
+                    Make this node's key at activation if there is none, with no passphrase
+                    (docs/radicle.md) and the alias <user>@<hostname>. An existing key is never
+                    overwritten. A Radicle node key is the host's identity, like an ssh host key.
+                  '';
                 };
               };
             };

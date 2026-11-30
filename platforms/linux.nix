@@ -212,6 +212,7 @@ in
     ../my/network/openssh
     ../my/network/headscale
     ../my/network/tailscale
+    ../my/network/tailnet
     ../my/network/tor
     ../my/network/monitoring
     ../my/network/ipv6

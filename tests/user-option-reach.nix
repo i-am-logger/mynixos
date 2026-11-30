@@ -162,6 +162,7 @@ let
     "network.monitoring" = "Linux service monitoring.";
     "network.openssh" = "the NixOS sshd module; darwin uses launchd + my.network.sshFirewall.";
     "network.tailscale" = "the NixOS tailscaled module; the Mac runs the App Store build.";
+    "network.tailnet" = "the side tailnet is a second tailscaled as a NixOS unit (RD8); the Mac has no side instance.";
     "network.tor" = "Linux tor service.";
     "network.unifi" = "Linux controller service.";
     "performance" = "zram and vmtouch.";

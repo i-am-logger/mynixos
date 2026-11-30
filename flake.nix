@@ -504,6 +504,15 @@
           inherit self inputs system lib nixpkgs;
           red = true;
         };
+        # Every machine connected by its configuration alone (RD8):
+        #   nix build .#tests.<system>.vm-fleet-connected -L
+        vm-fleet-connected = import ./tests/vm-fleet-connected.nix {
+          inherit self inputs system lib nixpkgs;
+        };
+        vm-fleet-connected-red = import ./tests/vm-fleet-connected.nix {
+          inherit self inputs system lib nixpkgs;
+          red = true;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

@@ -8,6 +8,8 @@ with lib;
 
 let
   cfg = config.my.network.headscale;
+  # The users created at start: the listed ones, and enroll's (RD8).
+  users = lib.unique (cfg.users ++ lib.optional cfg.enroll.enable cfg.enroll.user);
   torCfg = config.my.network.tor;
 
   onionHostnameFile = "/var/lib/tor/onion/headscale/hostname";
@@ -40,6 +42,9 @@ let
   };
 in
 {
+  # RD8: enrolment through the Tailscale identity, beside the server.
+  imports = [ ./enroll.nix ];
+
   config = mkIf cfg.enable {
     services.headscale = {
       enable = true;
@@ -65,10 +70,7 @@ in
           auto_update_enabled = false;
         };
         noise.private_key_path = "/var/lib/headscale/noise_private.key";
-        prefixes = {
-          v4 = "100.64.0.0/10";
-          v6 = "fd7a:115c:a1e0::/48";
-        };
+        prefixes = { inherit (cfg.prefixes) v4 v6; };
       };
     };
 
@@ -114,7 +116,7 @@ in
       };
 
       # Create headscale users after the service starts
-      headscale-create-users = mkIf (cfg.users != [ ]) {
+      headscale-create-users = mkIf (users != [ ]) {
         description = "Create Headscale users";
         wantedBy = [ "multi-user.target" ];
         after = [ "headscale.service" ];
@@ -146,7 +148,7 @@ in
                 ${headscale} users list -o json 2>/dev/null | ${pkgs.jq}/bin/jq -e '.[] | select(.name == "${user}")' >/dev/null 2>&1 || \
                   ${headscale} users create ${escapeShellArg user}
               '')
-              cfg.users
+              users
           );
       };
     };

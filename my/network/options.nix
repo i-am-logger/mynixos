@@ -50,6 +50,47 @@
             description = "Headscale users to create on startup";
           };
 
+          prefixes = {
+            v4 = lib.mkOption {
+              type = lib.types.strMatching "[0-9.]+/[0-9]+";
+              default = "100.64.0.0/10";
+              description = ''
+                The tailnet's IPv4 range. A headscale beside Tailscale needs a range disjoint from
+                Tailscale's (RD4: 100.127.250.0/24), or the two tailnets' addresses overlap.
+              '';
+            };
+            v6 = lib.mkOption {
+              type = lib.types.strMatching "[0-9a-f:]+/[0-9]+";
+              default = "fd7a:115c:a1e0::/48";
+              description = "The tailnet's IPv6 range.";
+            };
+          };
+
+          enroll = {
+            enable = lib.mkEnableOption ''
+              headscale-enroll (RD8): a host on the Tailscale tailnet whose Tailscale name is in
+              `allowedHosts` sends its side instance's registration ID, and is registered under `user`.
+              No pre-auth key exists or moves: the trust is the Tailscale identity. The port and
+              headscale's are open on tailscale0 only
+            '';
+            port = lib.mkOption {
+              type = lib.types.port;
+              default = 8781;
+              description = "Port enroll listens on (tailscale0 only).";
+            };
+            user = lib.mkOption {
+              type = lib.types.strMatching "[a-z][a-z0-9-]*";
+              default = "fleet";
+              description = "headscale user the enrolled nodes are registered under.";
+            };
+            allowedHosts = lib.mkOption {
+              type = lib.types.listOf (lib.types.strMatching "[a-z0-9][a-z0-9-]*");
+              default = [ ];
+              example = [ "ads-dev1" "yoga" "skyspy-dev" ];
+              description = "Tailscale node names (the first label) allowed to enroll.";
+            };
+          };
+
           acl = {
             groups = lib.mkOption {
               type = lib.types.attrsOf (lib.types.listOf lib.types.str);
@@ -68,6 +109,40 @@
               default = [ ];
               description = "ACL rules (each with action, src, dst)";
             };
+          };
+        };
+
+        tailnet.side = {
+          enable = lib.mkEnableOption ''
+            the side tailnet (RD4, RD8): a second tailscaled in userspace networking for our headscale,
+            beside Tailscale on tailscale0. It adds no interface, rules, routes or DNS; it is reached
+            through its SOCKS5 proxy. tailnet-side-join enrols it once, through headscale-enroll
+          '';
+          loginServer = lib.mkOption {
+            type = lib.types.strMatching "https?://.+";
+            example = "http://100.103.0.1:8080";
+            description = "The headscale it joins.";
+          };
+          enroll = {
+            host = lib.mkOption {
+              type = lib.types.strMatching "[A-Za-z0-9.:-]+";
+              description = "headscale-enroll's host, reached over the Tailscale tailnet.";
+            };
+            port = lib.mkOption {
+              type = lib.types.port;
+              default = 8781;
+              description = "headscale-enroll's port.";
+            };
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = 41642;
+            description = "WireGuard UDP port (Tailscale's daemon keeps 41641).";
+          };
+          socksPort = lib.mkOption {
+            type = lib.types.port;
+            default = 1055;
+            description = "The SOCKS5 proxy on 127.0.0.1 (a radicle node's `proxy`).";
           };
         };
 

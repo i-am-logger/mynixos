@@ -2014,6 +2014,49 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # RD8: the per-user Radicle node takes its seed and follow policies, its key, and a proxy from
+  # options. With them: a radicle-policies oneshot that seeds and follows, a radicle-identity oneshot
+  # that runs only while no key exists, and the proxy in the store config. Without them, none.
+  radicle-node-policies = evalClauses "radicle-node-policies"
+    (herdrUser { } {
+      apps.dev.tools.radicle = {
+        enable = true;
+        node = {
+          enable = true;
+          connect = [ "z6MkSeed@100.127.250.1:8776" ];
+          proxy = "127.0.0.1:1055";
+          seed = [{ rid = "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5"; }];
+          follow.seed = "z6MkSeed";
+          identity.generate = true;
+        };
+      };
+    })
+    (config:
+      let
+        units = (hmOf config).systemd.user.services;
+        policies = units.radicle-policies or { };
+        identity = units.radicle-identity or { };
+        script = toString (policies.Service.ExecStart or "");
+        nodeExec = toString (units.radicle-node.Service.ExecStart or "");
+        storeConfig = builtins.fromJSON (builtins.readFile (lib.last (lib.splitString " " nodeExec)));
+      in
+      {
+        policiesUnit = policies != { } && lib.elem "radicle-node.service" (policies.Unit.After or [ ]);
+        seeds = lib.hasInfix "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5" (builtins.readFile script);
+        follows = lib.hasInfix "z6MkSeed" (builtins.readFile script);
+        identityGated = (identity.Unit.ConditionPathExists or "") == "!%h/.radicle/keys/radicle";
+        aliasHost = lib.hasInfix "muxuser@test-herdr-plugins" (builtins.readFile (toString (identity.Service.ExecStart or "")));
+        proxy = (storeConfig.node.proxy or null) == "127.0.0.1:1055";
+        noPreferredSeeds = storeConfig.preferredSeeds == [ ];
+      });
+  radicle-node-policies-off = evalClauses "radicle-node-policies-off"
+    (herdrUser { } { apps.dev.tools.radicle = { enable = true; node.enable = true; }; })
+    (config:
+      let units = (hmOf config).systemd.user.services; in {
+        noPolicies = !(units ? radicle-policies);
+        noIdentity = !(units ? radicle-identity);
+      });
+
   # LD2d: my/performance owns the dirty-page limits, by sysctl (8/3); the kernel command line
   # carries none, and a limit set anywhere else is refused, paired with my/performance's own.
   dirty-limits-one-owner = evalClauses "dirty-limits-one-owner"
