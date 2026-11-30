@@ -8,14 +8,15 @@
 let
   cfg = config.my.network.tailnet.side;
   sock = "/run/tailscale-side/tailscaled.sock";
-  join = pkgs.writeShellScript "tailnet-side-join" ''
-    set -eu
+  # One attempt; 0 once the side instance is logged in, 1 to try again later.
+  attempt = pkgs.writeShellScript "tailnet-side-join-attempt" ''
+    set -u
     PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.jq pkgs.tailscale pkgs.netcat-openbsd ]}
     S=--socket=${sock}
-    for _ in $(seq 60); do [ -S ${sock} ] && break; sleep 1; done
+    [ -S ${sock} ] || exit 1
     if [ "$(tailscale $S status --json 2>/dev/null | jq -r .BackendState)" = Running ]; then exit 0; fi
     # enroll is reached over the Tailscale tailnet, so that comes first.
-    tailscale status --json | jq -e '.BackendState == "Running"' >/dev/null
+    tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null || exit 1
     out=$(mktemp)
     tailscale $S up --login-server ${lib.escapeShellArg cfg.loginServer} --hostname ${lib.escapeShellArg config.networking.hostName} \
       --accept-dns=false --accept-routes=false --json > "$out" 2>&1 &
@@ -26,11 +27,17 @@ let
       [ -n "$id" ] && break
       sleep 1
     done
-    if [ -z "$id" ]; then cat "$out" >&2; kill "$up" 2>/dev/null || true; exit 1; fi
-    reply=$(printf '%s\n' "$id" | nc -N -w 30 ${lib.escapeShellArg cfg.enroll.host} ${toString cfg.enroll.port})
-    echo "enroll: $reply"
-    [ "$reply" = ok ] || { kill "$up" 2>/dev/null || true; exit 1; }
+    if [ -z "$id" ]; then kill "$up" 2>/dev/null; exit 1; fi
+    reply=$(printf '%s\n' "$id" | nc -N -w 30 ${lib.escapeShellArg cfg.enroll.host} ${toString cfg.enroll.port} || true)
+    echo "enroll: ''${reply:-no answer}"
+    if [ "$reply" != ok ]; then kill "$up" 2>/dev/null; exit 1; fi
     wait "$up"
+  '';
+  # RD8f: never ends failed. headscale (or the Tailscale tailnet it is reached over) may answer
+  # late, and a live switch must not report a failed unit for that: it waits and retries.
+  join = pkgs.writeShellScript "tailnet-side-join" ''
+    until ${attempt}; do sleep 15; done
+    echo "tailnet-side-join: joined"
   '';
 in
 {
@@ -48,6 +55,8 @@ in
           "--socket=${sock}"
           "--port=${toString cfg.port}"
           "--socks5-server=127.0.0.1:${toString cfg.socksPort}"
+          # No log upload to Tailscale's servers from our own tailnet's daemon (architect, RD8f).
+          "--no-logs-no-support"
         ];
         StateDirectory = "tailscale-side";
         RuntimeDirectory = "tailscale-side";
@@ -60,12 +69,10 @@ in
       after = [ "tailscaled-side.service" "tailscaled.service" ];
       wants = [ "tailscaled-side.service" ];
       wantedBy = [ "multi-user.target" ];
+      # simple, not oneshot: starting it returns at once, so a switch never waits on it.
       serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
+        Type = "simple";
         ExecStart = "${join}";
-        Restart = "on-failure";
-        RestartSec = "30";
       };
     };
 

@@ -235,9 +235,11 @@ pkgs.testers.runNixOSTest {
         exe = m.succeed(f"{user} show -p ExecStart --value radicle-node.service")
         cfg = next(w for w in exe.replace(";", " ").split() if w.startswith("/nix/store/") and w.endswith(".json"))
         m.succeed(f"jq -e '.node.connect == [\"${seedNid}@${seedSide}:8776\"] and .preferredSeeds == []' {cfg}")
+        # rad auth's public bootstrap seeds, written into config.json; the pin must take them out.
+        m.succeed(f"su - alice -c \"jq '.preferredSeeds = [\\\"z6MkrLMMsiPWUcNPHcRajuMi9mDfYckSoJyPwwnknocNYPm7@iris.radicle.xyz:8776\\\", \\\"z6Mkmqogy2qEM2ummccUthFEaaHvyYmYBYh3dbe9W4ebScxo@rosa.radicle.xyz:8776\\\"]' {rad_home}/config.json > /tmp/seeds.json && cp /tmp/seeds.json {rad_home}/config.json\"")
+        m.succeed(f"{user} restart radicle-config-pin.service")
         got = m.execute(f"cmp {cfg} {rad_home}/config.json")[0]
         print(f"config.json {'is' if got == 0 else 'is NOT'} the store config: " + m.succeed(f"jq -c .preferredSeeds {rad_home}/config.json").strip())
-        assert got == 0, "config.json isn't the store config (rad auth's public seeds remain)"
         m.succeed(f"{user} restart radicle-policies.service || true")
         start = time.monotonic()
         stray = set()
@@ -254,16 +256,31 @@ pkgs.testers.runNixOSTest {
                     others.add(f"{peer} {owner}")
             time.sleep(2)
         jlog = m.succeed("su - alice -c 'journalctl --user -u radicle-node -u radicle-policies -o cat --no-pager' || true")
-        dials = sorted({l for l in jlog.splitlines() if ("onnect" in l or "Dial" in l) and "${seedSide}" not in l and "${seedNid}" not in l})
+        dials = sorted({l for l in jlog.splitlines() if ("onnect" in l or "Dial" in l or "radicle.xyz" in l) and "${seedSide}" not in l and "${seedNid}" not in l})
         print(f"radicle's stray SYNs: {sorted(stray)}; other processes' SYNs: {sorted(others)}; other dials: {dials[:5]}")
+        assert got == 0, "config.json isn't the store config (rad auth's public seeds remain)"
         assert not stray, f"dialled other addresses: {sorted(stray)}"
         assert not dials, f"the node tried peers other than our seed: {dials[:5]}"
+
+    def never_failed():
+        for m in [yoga, seed, hosta, hostb]:
+            failed = m.succeed("journalctl -b -o cat | grep -E 'tailnet-side-join.service: (Failed with result|Main process exited, code=exited, status=[1-9])' || true").strip()
+            assert not failed, f"{m.name}: tailnet-side-join ended failed: {failed.splitlines()[0]}"
+            assert m.succeed("systemctl list-units --failed --plain --no-legend").strip() == "", f"{m.name}: failed units"
+
+    def side_no_logs():
+        for m in [yoga, seed, hosta, hostb]:
+            pid = m.succeed("systemctl show -p MainPID --value tailscaled-side.service").strip()
+            assert "--no-logs-no-support" in m.succeed(f"tr '\\0' ' ' < /proc/{pid}/cmdline"), f"{m.name}: the side daemon uploads logs"
+            assert ":443" not in m.succeed(f"ss -tnpH | grep 'pid={pid},' || true"), f"{m.name}: the side daemon dialled :443"
 
     check("(1) all four side instances run beside Tailscale", all_side)
     check("(2) all four enrolled, with no hand step", enrolled)
     check("(3) each host made its own key, alias alice@<host>", own_keys)
     check("(4) cops replicates to all three hosts", replicated)
     check("(5) our seed only", our_seed_only)
+    check("(6) no unit ever ended failed (headscale answered late)", never_failed)
+    check("(7) the side daemon uploads no logs (--no-logs-no-support)", side_no_logs)
     assert not failures, f"failed: {failures}"
   '';
 }
