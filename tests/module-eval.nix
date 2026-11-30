@@ -2044,6 +2044,8 @@ in
         policiesUnit = policies != { } && lib.elem "radicle-node.service" (policies.Unit.After or [ ]);
         seeds = lib.hasInfix "rad:z3gqcJUoA1n9HaHKufZs5FCSGazv5" (builtins.readFile script);
         follows = lib.hasInfix "z6MkSeed" (builtins.readFile script);
+        fetchOnEvents = lib.elem "radicle-node.service" (units.radicle-fetch-events.Unit.BindsTo or [ ]);
+        noFetchWait = !(policies.Service ? Restart) && !(lib.hasInfix "exit 1" (builtins.readFile script));
         identityGated = (identity.Unit.ConditionPathExists or "") == "!%h/.radicle/keys/radicle";
         aliasHost = lib.hasInfix "muxuser@test-herdr-plugins" (builtins.readFile (toString (identity.Service.ExecStart or "")));
         proxy = (storeConfig.node.proxy or null) == "127.0.0.1:1055";

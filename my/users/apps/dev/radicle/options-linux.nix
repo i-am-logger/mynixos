@@ -69,8 +69,10 @@
                   });
                   default = [ ];
                   description = ''
-                    Repositories this node seeds: radicle-policies runs `rad seed` for each, which also
-                    fetches it. Idempotent; it removes nothing it didn't add.
+                    Repositories this node seeds: radicle-policies sets the policy (`rad seed --no-fetch`),
+                    and radicle-fetch-events fetches each one not in storage when a peer connects or
+                    announces it. Idempotent; it removes nothing it didn't add. After a seed restarts,
+                    the hosts reconnect on radicle's own backoff, so syncing waits that long.
                   '';
                 };
                 follow = lib.mkOption {

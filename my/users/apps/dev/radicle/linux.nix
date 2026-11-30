@@ -35,6 +35,34 @@ args:
   home = { cfg, name, pkgs, lib, config, ... }:
     let
       # One alias everywhere, the store config's and a generated key's: <user>@<hostname>.
+      # RD8h: fetch each seeded repository not yet in storage, on the node's own events (an
+      # announcement or a connection), plus one catch-up pass at start. Never exits non-zero itself.
+      fetchEvents = pkgs.writeShellScript "radicle-fetch-events" ''
+        set -u
+        export PATH=${lib.makeBinPath [ pkgs.radicle-node pkgs.git pkgs.coreutils pkgs.gnugrep ]}
+        catchup() {
+          for rid in ${lib.concatMapStringsSep " " (s: lib.escapeShellArg s.rid) cfg.node.seed}; do
+            [ -d "$RAD_HOME/storage/''${rid#rad:}" ] && continue
+            # From the peer the event names: the routing table may not list it as a seed yet.
+            echo "radicle-fetch-events: $1: fetching $rid''${2:+ from $2}"
+            # RD8i: a failed fetch is retried 3 times, at 5, 15 and 45 s.
+            ok=
+            for wait in 0 5 15 45; do
+              if [ "$wait" != 0 ]; then echo "radicle-fetch-events: retrying $rid in ''${wait}s"; sleep "$wait"; fi
+              if timeout 120 rad sync "$rid" --fetch ''${2:+--seed "$2"}; then ok=1; break; fi
+            done
+            [ -n "$ok" ] || echo "radicle-fetch-events: $rid not fetched yet"
+          done
+        }
+        # The catch-up runs beside the event loop, so its retries can't make it miss an event.
+        catchup start &
+        rad node events | while read -r line; do
+          kind=$(printf '%s' "$line" | grep -oiE 'inventoryAnnounced|refsAnnounced|seedDiscovered|peerConnected' | head -1)
+          nid=$(printf '%s' "$line" | grep -oE 'z6Mk[1-9A-HJ-NP-Za-km-z]+' | head -1)
+          [ -n "$kind" ] && catchup "$kind" "$nid"
+        done
+        exit 0
+      '';
       alias = if cfg.node.alias != null then cfg.node.alias else "${name}@${config.networking.hostName}";
       nodeConfig = builtins.toJSON {
         preferredSeeds = [ ];
@@ -53,15 +81,12 @@ args:
       configFile = pkgs.writeText "radicle-user-config.json" nodeConfig;
       rad = "${pkgs.radicle-node}/bin/rad";
       env = [ "RAD_HOME=%h/.radicle" "PATH=${lib.makeBinPath [ pkgs.radicle-node pkgs.git pkgs.coreutils ]}" ];
-      # RD8: the policies (`rad seed --no-fetch`, `rad follow`), each idempotent; then each seeded
-      # repository is fetched, and the unit fails until it is in storage, so restart-on-failure
-      # retries until the seed answers (at boot it often isn't reachable yet).
+      # RD8g: the policies only (`rad seed --no-fetch`, `rad follow`), each idempotent; it exits 0
+      # whatever storage holds. With the seed policy set, the node fetches when the seed announces it.
       policies = pkgs.writeShellScript "radicle-policies" (lib.concatStringsSep "\n" (
         [ "set -eu" ]
         ++ map (s: "${rad} seed ${lib.escapeShellArg s.rid} --scope ${s.scope} --no-fetch") cfg.node.seed
         ++ lib.mapAttrsToList (alias: nid: "${rad} follow ${lib.escapeShellArg nid} --alias ${lib.escapeShellArg alias}") cfg.node.follow
-        ++ map (s: "${rad} sync ${lib.escapeShellArg s.rid} --fetch || true") cfg.node.seed
-        ++ map (s: "test -d \"$RAD_HOME/storage/${lib.removePrefix "rad:" s.rid}\" || { echo 'radicle-policies: ${s.rid} is not fetched yet' >&2; exit 1; }") cfg.node.seed
       ));
       identity = pkgs.writeShellScript "radicle-identity" ''
         set -eu
@@ -117,6 +142,21 @@ args:
             Install.WantedBy = [ "default.target" ];
           };
 
+          radicle-fetch-events = lib.mkIf (cfg.node.seed != [ ]) {
+            Unit = {
+              Description = "Fetch seeded Radicle repositories on the node's events";
+              BindsTo = [ "radicle-node.service" ];
+              After = [ "radicle-node.service" "radicle-policies.service" ];
+            };
+            Service = {
+              Environment = env;
+              ExecStart = "${fetchEvents}";
+              Restart = "always";
+              RestartSec = "5";
+            };
+            Install.WantedBy = [ "radicle-node.service" ];
+          };
+
           radicle-policies = lib.mkIf (cfg.node.seed != [ ] || cfg.node.follow != { }) {
             Unit = {
               Description = "Radicle seed and follow policies (rad seed, rad follow)";
@@ -129,8 +169,6 @@ args:
               RemainAfterExit = true;
               Environment = env;
               ExecStart = "${policies}";
-              Restart = "on-failure";
-              RestartSec = "30";
             };
             Install.WantedBy = [ "default.target" ];
           };

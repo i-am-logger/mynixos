@@ -194,17 +194,22 @@ pkgs.testers.runNixOSTest {
     seed.succeed("""cat > /root/seed/config.json <<'EOF'
     {"preferredSeeds": [], "node": {"alias": "seed", "listen": ["127.0.0.1:8776"], "peers": {"type": "static"}, "connect": [], "externalAddresses": [], "network": "main", "seedingPolicy": {"default": "allow"}}}
     EOF""")
+    # The seed's node runs before cops exists, as the real seed does: the hosts update first.
+    seed.succeed("systemd-run --unit=seed-radicle -p Environment=RAD_HOME=/root/seed -p Environment=HOME=/root radicle-node --config /root/seed/config.json")
+    seed.wait_until_succeeds("ss -tlnH | grep -q '127.0.0.1:8776'", timeout=60)
     seed.succeed("cd /root/cops && git init -q -b master && git -c user.name=seed -c user.email=seed@fleet commit -q --allow-empty -m cops")
     rid = seed.succeed("cd /root/cops && RAD_HOME=/root/seed RAD_PASSPHRASE= rad init --name cops --default-branch master --description \"\" --public --no-confirm --no-seed 2>&1 | grep -oE 'rad:z[1-9A-HJ-NP-Za-km-z]+' | head -1").strip()
     assert rid == "${copsRid}", f"cops' RID is {rid}, not ${copsRid}"
-    seed.succeed("systemd-run --unit=seed-radicle -p Environment=RAD_HOME=/root/seed -p Environment=HOME=/root radicle-node --config /root/seed/config.json")
-    seed.wait_until_succeeds("ss -tlnH | grep -q '127.0.0.1:8776'", timeout=60)
 
     for m in [hosta, hostb]:
         join_tailscale(m, key)
         side_running(m)
 
     radicle_hosts = [yoga, hosta, hostb]
+    # RD8i: the seed's node is up; each host's node starts after it (a restart resets radicle's
+    # reconnect backoff from boot, when there was no seed yet).
+    for m in radicle_hosts:
+        m.succeed(f"{user} restart radicle-node.service")
 
     def all_side():
         for m in [yoga, seed, hosta, hostb]:
@@ -226,8 +231,17 @@ pkgs.testers.runNixOSTest {
             assert alias == f"alice@{m.name}", f"{m.name}: alias {alias}"
 
     def replicated():
+        try:
+            fetched()
+        finally:
+            # RD8h's debug read: what each host's node knows, and which events fetched.
+            for m in radicle_hosts:
+                print(f"{m.name} routing: " + m.succeed(f"su - alice -c 'RAD_HOME={rad_home} rad node routing' 2>&1 | tail -3 || true").strip())
+                print(f"{m.name} events: " + m.succeed("journalctl -o cat --no-pager | grep -E 'radicle-fetch-events: ' | head -6 || true").strip())
+
+    def fetched():
         for m in radicle_hosts:
-            m.wait_until_succeeds(f"test -d {rad_home}/storage/${lib.removePrefix "rad:" copsRid}", timeout=300)
+            m.wait_until_succeeds(f"test -d {rad_home}/storage/${lib.removePrefix "rad:" copsRid}", timeout=600)
             print(f"{m.name}: cops replicated")
 
     def our_seed_only():
@@ -264,8 +278,10 @@ pkgs.testers.runNixOSTest {
 
     def never_failed():
         for m in [yoga, seed, hosta, hostb]:
-            failed = m.succeed("journalctl -b -o cat | grep -E 'tailnet-side-join.service: (Failed with result|Main process exited, code=exited, status=[1-9])' || true").strip()
-            assert not failed, f"{m.name}: tailnet-side-join ended failed: {failed.splitlines()[0]}"
+            # The whole journal, system and user (root sees both), from boot: RD8g.
+            failed = m.succeed("journalctl -b -o cat | grep -E 'Failed to start|tailnet-side-join.service: (Failed with result|Main process exited, code=exited, status=[1-9])' || true").strip()
+            n = len(failed.splitlines())
+            assert not failed, f"{m.name}: {n} failure lines, first: {failed.splitlines()[0]}"
             assert m.succeed("systemctl list-units --failed --plain --no-legend").strip() == "", f"{m.name}: failed units"
 
     def side_no_logs():
@@ -279,7 +295,7 @@ pkgs.testers.runNixOSTest {
     check("(3) each host made its own key, alias alice@<host>", own_keys)
     check("(4) cops replicates to all three hosts", replicated)
     check("(5) our seed only", our_seed_only)
-    check("(6) no unit ever ended failed (headscale answered late)", never_failed)
+    check("(6) no unit ever ended failed (headscale late, the repo not there yet)", never_failed)
     check("(7) the side daemon uploads no logs (--no-logs-no-support)", side_no_logs)
     assert not failures, f"failed: {failures}"
   '';
