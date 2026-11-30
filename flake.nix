@@ -513,6 +513,10 @@
           inherit self inputs system lib nixpkgs;
           red = true;
         };
+        # headscale on an address absent at boot (RD8j):
+        vm-headscale-late-address = import ./tests/vm-headscale-late-address.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # A signing service end to end: git signs through its socket, and every
         # other way to the key refuses a client:
         #   nix build .#tests.<system>.vm-signing-service -L

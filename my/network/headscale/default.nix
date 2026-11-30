@@ -48,7 +48,10 @@ in
   config = mkIf cfg.enable {
     services.headscale = {
       enable = true;
-      inherit (cfg) address port;
+      # RD8j: listen on every address, whatever `address` is: yoga's Tailscale IP doesn't exist at
+      # boot, so binding it fails. The port is open on tailscale0 only; server_url keeps `address`.
+      address = "[::]";
+      inherit (cfg) port;
       settings = {
         server_url =
           if cfg.serverUrl != "" then cfg.serverUrl else "http://${cfg.address}:${toString cfg.port}";
@@ -134,27 +137,30 @@ in
             headscale = "${config.services.headscale.package}/bin/headscale";
           in
           ''
-            # Wait for headscale socket
-            for i in $(seq 1 30); do
-              if ${headscale} users list >/dev/null 2>&1; then
-                break
-              fi
+            # Wait for headscale's socket, bounded; never end failed (RD8j).
+            up=
+            for i in $(seq 1 120); do
+              if ${headscale} users list >/dev/null 2>&1; then up=1; break; fi
               sleep 1
             done
+            if [ -z "$up" ]; then
+              echo "headscale-create-users: headscale not answering after 120 s; users not created" >&2
+              exit 0
+            fi
           ''
           + concatStringsSep "\n" (
             map
               (user: ''
                 ${headscale} users list -o json 2>/dev/null | ${pkgs.jq}/bin/jq -e '.[] | select(.name == "${user}")' >/dev/null 2>&1 || \
-                  ${headscale} users create ${escapeShellArg user}
+                  ${headscale} users create ${escapeShellArg user} || echo "headscale-create-users: ${user} not created" >&2
               '')
               users
           );
       };
     };
 
-    # Only open firewall if headscale is not localhost-only
-    networking.firewall.allowedTCPPorts = mkIf (cfg.address != "127.0.0.1") [ cfg.port ];
+    # Reached over the Tailscale tailnet only, never the LAN (RD8j).
+    networking.firewall.interfaces.tailscale0.allowedTCPPorts = mkIf (cfg.address != "127.0.0.1") [ cfg.port ];
 
     # Persist headscale state
     my.system.persistence.features.systemDirectories = [
