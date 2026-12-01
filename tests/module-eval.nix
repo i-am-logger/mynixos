@@ -2195,6 +2195,36 @@ in
       absent = !(lib.any (p: (p.pname or "") == "cargo-gc") (hmOf config).home.packages);
     });
 
+  # LOGO1: the myos logos (m'yos and m'yos Labs) are installed with the base system: SVG in the
+  # hicolor icon theme and pixmaps, and SVG, PNG and ASCII under share/myos/logos. Its opposite:
+  # without my.system they aren't.
+  myos-logos-installed = evalClauses "myos-logos-installed"
+    { networking.hostName = "test-myos-logos"; my.system.enable = true; }
+    (config: {
+      installed = lib.any (p: (p.pname or "") == "myos-logos") config.environment.systemPackages;
+    });
+  myos-logos-absent-without-system = evalClauses "myos-logos-absent-without-system"
+    { networking.hostName = "test-myos-logos-off"; }
+    (config: {
+      absent = !(lib.any (p: (p.pname or "") == "myos-logos") config.environment.systemPackages);
+    });
+
+  # LOGO2: fastfetch draws the m'yos logo as an image (kitty graphics, or chafa elsewhere), and its
+  # wrapper hands it the m'yos ASCII when stdout isn't a terminal, where an image can't be drawn.
+  fastfetch-myos-logo = evalClauses "fastfetch-myos-logo"
+    (herdrUser { } { apps.terminal.sysinfo.fastfetch.enable = true; })
+    (config:
+      let
+        hm = hmOf config;
+        inherit ((builtins.fromJSON (plain hm.xdg.configFile."fastfetch/config.jsonc".text))) logo;
+      in
+      {
+        imageLogo = lib.hasSuffix "/share/myos/logos/myos.png" logo.source;
+        autoType = logo.type == "auto";
+        wrapper = lib.any (p: (p.pname or "") == "fastfetch-myos") hm.home.packages;
+        noBareFastfetch = !(lib.any (p: (p.pname or "") == "fastfetch") hm.home.packages);
+      });
+
   # SSH1: only sshd's host keys are persisted, never all of /etc/ssh, whose bind hid activation's
   # sshd_config link on a fresh /persist (sshd failed at first boot).
   openssh-persists-host-keys = evalClauses "openssh-persists-host-keys"

@@ -4,6 +4,9 @@
 # nothing but nix-darwin infrastructure. Everything here builds on both
 # x86_64-linux and aarch64-darwin and does the same job on each.
 #
+# The myos logos (packages/myos-logos) are here too: the system's own marks, in the icon theme
+# and pixmaps, and under share/myos/logos for tools that draw them.
+#
 # Only what every host needs before anyone has chosen anything. The rest has an
 # owner: sops and pass are per-user apps (apps.security.secrets.sops,
 # apps.security.passwords.pass), as are yazi, helix, fastfetch, btop and
@@ -25,6 +28,7 @@ in
       wget
       curl
       mc
+      (callPackage ../../../packages/myos-logos { })
     ];
   };
 }

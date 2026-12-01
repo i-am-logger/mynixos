@@ -12,8 +12,15 @@ args:
     let
       inherit (pkgs.stdenv.hostPlatform) isLinux;
 
-      # mynixos logo from assets directory
-      mynixosLogo = ../../../../../assets/logos/mynixos.txt;
+      # fastfetch with the m'yos logo: the PNG drawn as an image (kitty graphics, or chafa), and
+      # the ASCII mark from the wrapper when output is not a terminal (packages/fastfetch-myos)
+      fastfetchMyos = pkgs.callPackage ../../../../../packages/fastfetch-myos { };
+      myosLogos = pkgs.callPackage ../../../../../packages/myos-logos { };
+      logo = {
+        type = "auto";
+        source = "${myosLogos}/share/myos/logos/myos.png";
+        padding.top = 1;
+      };
 
       # Boot modules: systemd-boot manager, and a Secure Boot check.
       #
@@ -76,21 +83,13 @@ args:
       '';
     in
     {
-      home.packages = with pkgs; [
-        fastfetch
-      ];
+      home.packages = [ fastfetchMyos ];
 
-      # Configure fastfetch to use mynixos logo with categorized system info
+      # Configure fastfetch with the m'yos logo and categorized system info
       xdg.configFile."fastfetch/config.jsonc".text = ''
         {
           "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
-          "logo": {
-            "type": "file",
-            "source": "${mynixosLogo}",
-            "padding": {
-              "top": 1
-            }
-          },
+          "logo": ${builtins.toJSON logo},
           "display": {
             "separator": "  ",
             "percent": {
