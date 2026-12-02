@@ -23,7 +23,7 @@
     home-manager = {
       # The fork has no tags yet, so a commit (docs/nix-rules.md rule 10): the tip
       # of its feature/webapps-module branch, which carries the webapps module.
-      url = "github:i-am-logger/home-manager/6b067bd615019f003ef23cd34417c55f20d17ef8";
+      url = "github:i-am-logger/home-manager/e320a2a9b95b7b32d1d9495c07a7c91a5acee03a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
