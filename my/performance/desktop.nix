@@ -23,12 +23,16 @@ let
   };
   users = lib.max 1 (lib.length (lib.attrNames (import ../../lib/active-users.nix lib config.my.users)));
   desktop = { CPUWeight = 10000; IOWeight = 1000; } // pin // memory;
+  # LD3s: these drop-ins only place a unit; enableDefaultPath would also write nixpkgs' default
+  # PATH into them, replacing the user manager's (vogix-desktop then found no `sh`, hyprctl, bash).
   intoDesktop = {
     overrideStrategy = "asDropin";
+    enableDefaultPath = false;
     serviceConfig.Slice = "desktop.slice";
   };
   idle = {
     overrideStrategy = "asDropin";
+    enableDefaultPath = false;
     serviceConfig.CPUWeight = "idle";
   };
 in

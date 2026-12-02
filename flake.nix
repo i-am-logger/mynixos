@@ -508,6 +508,11 @@
           inherit self inputs system lib nixpkgs;
           red = true;
         };
+        # my.performance.desktop's drop-ins keep the user manager's PATH (LD3s):
+        #   nix build .#tests.<system>.vm-desktop-path -L
+        vm-desktop-path = import ./tests/vm-desktop-path.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # Every machine connected by its configuration alone (RD8):
         #   nix build .#tests.<system>.vm-fleet-connected -L
         vm-fleet-connected = import ./tests/vm-fleet-connected.nix {
