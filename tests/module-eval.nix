@@ -2014,6 +2014,23 @@ in
     });
 
   # Without the option, today's behaviour: /etc/nixos persisted, no link step.
+  # SJ1: the side tailnet is off unless asked; on, its join retries through systemd's backoff and
+  # never reaches failed.
+  tailnet-side-off = evalClauses "tailnet-side-off" (herdrUser { } { })
+    (config: {
+      noDaemon = !(config.systemd.services ? tailscaled-side);
+      noJoin = !(config.systemd.services ? tailnet-side-join);
+    });
+  tailnet-side-on = evalClauses "tailnet-side-on"
+    (lib.recursiveUpdate (herdrUser { } { }) {
+      my.network.tailnet.side = { enable = true; loginServer = "http://100.64.0.1:8080"; enroll.host = "100.64.0.1"; };
+    })
+    (config:
+      let join = config.systemd.services.tailnet-side-join or { }; in {
+        backoff = (join.serviceConfig.RestartSteps or null) == 8 && (join.serviceConfig.RestartMaxDelaySec or null) == "15min";
+        neverFailed = (join.unitConfig.StartLimitIntervalSec or null) == 0;
+      });
+
   # RD8: the per-user Radicle node takes its seed and follow policies, its key, and a proxy from
   # options. With them: a radicle-policies oneshot that seeds and follows, a radicle-identity oneshot
   # that runs only while no key exists, and the proxy in the store config. Without them, none.

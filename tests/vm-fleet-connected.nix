@@ -279,7 +279,7 @@ pkgs.testers.runNixOSTest {
     def never_failed():
         for m in [yoga, seed, hosta, hostb]:
             # The whole journal, system and user (root sees both), from boot: RD8g.
-            failed = m.succeed("journalctl -b -o cat | grep -E 'Failed to start|tailnet-side-join.service: (Failed with result|Main process exited, code=exited, status=[1-9])' || true").strip()
+            failed = m.succeed("journalctl -b -o cat | grep -E 'Failed to start' || true").strip()
             n = len(failed.splitlines())
             assert not failed, f"{m.name}: {n} failure lines, first: {failed.splitlines()[0]}"
             assert m.succeed("systemctl list-units --failed --plain --no-legend").strip() == "", f"{m.name}: failed units"
@@ -290,6 +290,19 @@ pkgs.testers.runNixOSTest {
             assert "--no-logs-no-support" in m.succeed(f"tr '\\0' ' ' < /proc/{pid}/cmdline"), f"{m.name}: the side daemon uploads logs"
             assert ":443" not in m.succeed(f"ss -tnpH | grep 'pid={pid},' || true"), f"{m.name}: the side daemon dialled :443"
 
+    def down_server_cheap():
+        # SJ1: the login server stops; a logged-out host's join must cost almost nothing, never end
+        # failed, and join once the server is back.
+        yoga.succeed("systemctl stop headscale.service")
+        hosta.succeed(f"tailscale {SIDE} logout || true")
+        hosta.succeed("systemctl restart tailnet-side-join.service")
+        seen = hosta.succeed("for i in $(seq 600); do cat /sys/fs/cgroup/system.slice/tailnet-side-join.service/cgroup.procs 2>/dev/null || true; sleep 0.1; done | sort -u | wc -l").strip()
+        print(f"tailnet-side-join processes seen in 60 s with the server down: {seen}")
+        assert int(seen) <= 6, f"{seen} processes in 60 s"
+        assert hosta.succeed("systemctl list-units --failed --plain --no-legend").strip() == "", "a failed unit"
+        yoga.succeed("systemctl start headscale.service")
+        hosta.wait_until_succeeds(f"tailscale {SIDE} status --json | jq -e '.BackendState == \"Running\"'", timeout=420)
+
     check("(1) all four side instances run beside Tailscale", all_side)
     check("(2) all four enrolled, with no hand step", enrolled)
     check("(3) each host made its own key, alias alice@<host>", own_keys)
@@ -297,6 +310,7 @@ pkgs.testers.runNixOSTest {
     check("(5) our seed only", our_seed_only)
     check("(6) no unit ever ended failed (headscale late, the repo not there yet)", never_failed)
     check("(7) the side daemon uploads no logs (--no-logs-no-support)", side_no_logs)
+    check("(8) a down login server costs the join almost nothing, and it joins when it's back", down_server_cheap)
     assert not failures, f"failed: {failures}"
   '';
 }
