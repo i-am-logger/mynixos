@@ -35,34 +35,71 @@ const MAX_LINES: usize = 64;
 /// A login record's size cap, in bytes.
 const MAX_LOGIN_BYTES: u64 = 8 << 20;
 
-/// The domain of the login an account's folder holds: the first `"emailAddress"` value in its
-/// `.claude.json`, which must be a regular file of his under the cap and parse as an `AccountId`.
-/// `None` when there's no login yet (an empty folder asks to log in) or the record can't be read.
-fn login_domain(home: &layout::Home, id: &AccountId) -> Option<String> {
-    let fd = home.account_login(id)?;
-    let st = fs::fstat(&fd).ok()?;
-    let ok = FileType::from_raw_mode(st.st_mode).is_file()
-        && st.st_uid == home.uid()
-        && u64::try_from(st.st_size).is_ok_and(|n| n <= MAX_LOGIN_BYTES);
-    if !ok {
-        return None;
-    }
-    let mut text = String::new();
-    std::fs::File::from(fd)
-        .take(MAX_LOGIN_BYTES)
-        .read_to_string(&mut text)
-        .ok()?;
+/// What a login record (`.claude.json`) holds (owner, decisions 0250; security #8, #9).
+#[derive(Debug, PartialEq, Eq)]
+enum Login {
+    /// No record, or no login in it yet: an empty folder that asks to log in. Silent.
+    None,
+    /// A record that exists but can't be read as a login: one plain line, no ALERT.
+    Unreadable,
+    /// The login's account and domain, lower case.
+    Is(String, String),
+}
+
+/// The login in a record's text: the first `"emailAddress"` value, split at its LAST `@`; the domain
+/// must be at least two labels, each at most 63 bytes, at most 253 in all; the account part any
+/// non-empty text of at most 64 bytes. No key is no login yet; anything else malformed is unreadable.
+fn login_in(text: &str) -> Login {
     let key = "\"emailAddress\"";
-    let rest = &text[text.find(key)? + key.len()..];
-    let rest = rest
+    let Some(at) = text.find(key) else {
+        return Login::None;
+    };
+    let value = text[at + key.len()..]
         .trim_start()
-        .strip_prefix(':')?
-        .trim_start()
-        .strip_prefix('"')?;
-    let value = &rest[..rest.find('"')?];
-    AccountId::parse(&value.to_ascii_lowercase())
-        .ok()
-        .map(|login| login.domain)
+        .strip_prefix(':')
+        .map(str::trim_start)
+        .and_then(|r| r.strip_prefix('"'))
+        .and_then(|r| r.find('"').map(|end| &r[..end]));
+    let Some((account, domain)) = value.and_then(|v| v.rsplit_once('@')) else {
+        return Login::Unreadable;
+    };
+    let (account, domain) = (account.to_ascii_lowercase(), domain.to_ascii_lowercase());
+    let labels_ok =
+        domain.split('.').count() >= 2 && domain.split('.').all(|l| l.len() <= 63 && label(l));
+    if account.is_empty() || account.len() > 64 || domain.len() > 253 || !labels_ok {
+        return Login::Unreadable;
+    }
+    Login::Is(account, domain)
+}
+
+/// Reads a login record from its opened descriptor: a regular file of his under the cap. A missing
+/// file (ENOENT) is no login yet; any other failure to open or read it is unreadable.
+fn login_of(record: rustix::io::Result<std::os::fd::OwnedFd>, uid: u32) -> Login {
+    let fd = match record {
+        Ok(fd) => fd,
+        Err(e) if e == rustix::io::Errno::NOENT => return Login::None,
+        Err(_) => return Login::Unreadable,
+    };
+    let ok = fs::fstat(&fd).is_ok_and(|st| {
+        FileType::from_raw_mode(st.st_mode).is_file()
+            && st.st_uid == uid
+            && u64::try_from(st.st_size).is_ok_and(|n| n <= MAX_LOGIN_BYTES)
+    });
+    let mut text = String::new();
+    if !ok
+        || std::fs::File::from(fd)
+            .take(MAX_LOGIN_BYTES)
+            .read_to_string(&mut text)
+            .is_err()
+    {
+        return Login::Unreadable;
+    }
+    login_in(&text)
+}
+
+/// An id in label form, for lines that may be shown: `account@<first label of the domain>`.
+fn label_form(account: &str, domain: &str) -> String {
+    format!("{account}@{}", domain.split('.').next().unwrap_or_default())
 }
 
 /// A Claude account, written `account@domain`, kept on disk at `<domain>/<account>`.
@@ -219,10 +256,17 @@ mod layout {
 
         /// An account folder's login record, `.claude.json`, opened like the accounts file: beneath the
         /// home, no link, non-blocking (owner, decisions 0250: a login in the wrong place must show).
-        pub(super) fn account_login(&self, id: &AccountId) -> Option<OwnedFd> {
+        pub(super) fn account_login(&self, id: &AccountId) -> rustix::io::Result<OwnedFd> {
             let rel = format!(".claude/accounts/{}/{}/.claude.json", id.domain, id.account);
             self.open_beneath(&rel, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY)
-                .ok()
+        }
+
+        /// The plain ~/.claude account's login record, `~/.claude.json`, opened the same way.
+        pub(super) fn home_login(&self) -> rustix::io::Result<OwnedFd> {
+            self.open_beneath(
+                ".claude.json",
+                OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY,
+            )
         }
     }
 }
@@ -405,6 +449,50 @@ fn rerun(reruns_path: &str, last_hash: &str, hash: &str, last_missing: u32) -> b
     false
 }
 
+/// A login of another account in a folder never passes quietly (owner, 0250; the architect: the
+/// whole id). Only the folder's own id, in label form, is printed.
+fn check_login(home: &layout::Home, id: &AccountId) {
+    let shown = label_form(&id.account, &id.domain);
+    match login_of(home.account_login(id), home.uid()) {
+        Login::Is(a, d) if a != id.account || d != id.domain => println!(
+            "ALERT claude-account-binds: {shown}: its folder holds another account's login"
+        ),
+        Login::Unreadable => {
+            println!("claude-account-binds: {shown}: its login record can't be read");
+        }
+        _ => {}
+    }
+}
+
+/// Checks the plain ~/.claude account's login against the label map's single `home` line (the
+/// architect, 0250): the map is read like the accounts file, and only label forms are printed.
+fn check_home(home: &layout::Home, home_path: &str, labels_path: &str) {
+    let ids: Vec<AccountId> = labels_path
+        .strip_prefix(&format!("{home_path}/"))
+        .and_then(|rel| read_accounts(home, rel))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("home "))
+        .filter_map(|id| AccountId::parse(id.trim()).ok())
+        .collect();
+    let [id] = ids.as_slice() else {
+        println!(
+            "claude-account-binds: the label map has no single home line; ~/.claude isn't checked"
+        );
+        return;
+    };
+    match login_of(home.home_login(), home.uid()) {
+        Login::Is(a, d) if a != id.account || d != id.domain => println!(
+            "ALERT claude-account-binds: ~/.claude holds another account's login (expected {})",
+            label_form(&id.account, &id.domain)
+        ),
+        Login::Unreadable => {
+            println!("claude-account-binds: ~/.claude's login record can't be read");
+        }
+        _ => {}
+    }
+}
+
 /// Binds every active account (exit 0 unless the home or the file can't be read; refusals are
 /// ALERT lines), or with `--check`, after a run: exit 3 when the file changed since the run
 /// parsed it (run again), otherwise one ALERT per active account that isn't bound.
@@ -412,9 +500,15 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let check = args.get(1).is_some_and(|a| a == "--check");
     let rest = args.get(if check { 2 } else { 1 }..).unwrap_or_default();
-    let [home_path, file_path, uid] = rest else {
-        eprintln!("usage: claude-account-binds [--check] <home> <accounts-file> <uid>");
-        return ExitCode::from(2);
+    let (home_path, file_path, uid, labels_path) = match rest {
+        [h, f, u] => (h, f, u, None),
+        [h, f, u, l] if check => (h, f, u, Some(l)),
+        _ => {
+            eprintln!(
+                "usage: claude-account-binds [--check] <home> <accounts-file> <uid> [<labels-file>]"
+            );
+            return ExitCode::from(2);
+        }
     };
     let (Some(rel), Ok(uid)) = (
         file_path.strip_prefix(&format!("{home_path}/")),
@@ -467,14 +561,7 @@ fn main() -> ExitCode {
                 if home.account_projects(&id).as_ref().and_then(mount_root) != Some(true) {
                     unbound.push(id.to_string());
                 }
-                // A login of another organisation in this folder never passes quietly (owner, 0250).
-                // Only the folder's own id and the other side's label are printed, never the address.
-                if let Some(other) = login_domain(&home, &id).filter(|d| *d != id.domain) {
-                    let label = other.split('.').next().unwrap_or_default();
-                    println!(
-                        "ALERT claude-account-binds: {id}: its folder holds another organisation's login ({label})"
-                    );
-                }
+                check_login(&home, &id);
             }
             Ok(Line::Active(id)) if home.account_projects_missing(&id) => {
                 println!("claude-account-binds: {id}: its folder isn't made yet");
@@ -491,6 +578,9 @@ fn main() -> ExitCode {
         }
     }
     if check {
+        if let Some(labels) = labels_path {
+            check_home(&home, home_path, labels);
+        }
         if !unbound.is_empty() {
             println!(
                 "ALERT claude-account-binds: active but not bound: {}",
@@ -570,6 +660,37 @@ mod tests {
             AccountId::parse("cdev3"),
             Err(ParseError::NotAccountAtDomain)
         );
+    }
+
+    #[test]
+    fn reads_a_login_by_its_last_at() {
+        use super::{Login, login_in};
+        let rec = |v: &str| format!("{{\"oauthAccount\":{{\"emailAddress\" : \"{v}\"}}}}");
+        let is = |a: &str, d: &str| Login::Is(a.to_owned(), d.to_owned());
+        assert_eq!(login_in(&rec("One@Example.COM")), is("one", "example.com"));
+        assert_eq!(
+            login_in(&rec("first.last+x@other.example.org")),
+            is("first.last+x", "other.example.org")
+        );
+        assert_eq!(login_in("{\"oauthAccount\":{}}"), Login::None);
+        for bad in [
+            "noat",
+            "a@nodot",
+            "@example.com",
+            "a@-x.example.com",
+            "a@ex ample.com",
+        ] {
+            assert_eq!(login_in(&rec(bad)), Login::Unreadable, "{bad}");
+        }
+        assert_eq!(
+            login_in(&rec(&format!("a@{}.com", "x".repeat(64)))),
+            Login::Unreadable
+        );
+        assert_eq!(
+            login_in(&rec(&format!("a@{}.com", "x.".repeat(130)))),
+            Login::Unreadable
+        );
+        assert_eq!(login_in("{\"emailAddress\": 3}"), Login::Unreadable);
     }
 
     #[test]

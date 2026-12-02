@@ -116,7 +116,8 @@ lib.mkIf (users != { }) {
     (name: u: with per name u; [
       {
         assertion = lib.hasPrefix "${home}/" cfg.accountsFile
-          && (cfg.accountsMapFile == null || lib.hasPrefix "${home}/" cfg.accountsMapFile);
+          && (cfg.accountsMapFile == null || lib.hasPrefix "${home}/" cfg.accountsMapFile)
+          && (cfg.accountLabelsFile == null || lib.hasPrefix "${home}/" cfg.accountLabelsFile);
         message = "my.users.${name}.apps.ai.tools.claude-code: accountsFile and accountsMapFile must be beneath ${home}";
       }
       {
@@ -184,7 +185,7 @@ lib.mkIf (users != { }) {
         path = [ pkgs.coreutils config.systemd.package ];
         script = ''
           rc=0
-          ${lib.getExe helper} --check ${helperArgs} || rc=$?
+          ${lib.getExe helper} --check ${helperArgs} ${lib.optionalString (cfg.accountLabelsFile != null) (lib.escapeShellArg cfg.accountLabelsFile)} || rc=$?
           # 3: the file changed while the run parsed it; run once more (that run ends in a check).
           if [ "$rc" = 3 ]; then systemctl start --no-block ${binds}.service; fi
           # A dead watcher sees no further write until it's restarted (security AC8 #6).

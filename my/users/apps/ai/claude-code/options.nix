@@ -119,6 +119,17 @@ in
             '';
           };
 
+          accountLabelsFile = lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "/.+");
+            default = null;
+            description = ''
+              The private label map (decisions 0250), a string like `accountsFile`, never a Nix path.
+              Its `home <account@domain>` line names the plain ~/.claude account; the check compares
+              ~/.claude.json's login with it, as it compares each account folder's login with that
+              folder's own id, and ALERTs a login of another account in either place.
+            '';
+          };
+
           accountsMapFile = lib.mkOption {
             type = lib.types.nullOr (lib.types.strMatching "/.+");
             default = null;

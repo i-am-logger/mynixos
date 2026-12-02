@@ -53,6 +53,7 @@ pkgs.testers.runNixOSTest {
           enable = true;
           accountsFile = "/home/alice/claude-accounts";
           accountsMapFile = "/home/alice/claude-accounts-map";
+          accountLabelsFile = "/home/alice/claude-account-labels";
         };
       };
     };
@@ -208,13 +209,27 @@ pkgs.testers.runNixOSTest {
         assert sum("evil@example.com" in l for l in alerts) == 1, f"the bad entry's ALERT: {alerts}"
         assert not any("@example.com" in l and "evil" not in l for l in alerts), f"a good account ALERTed: {alerts}"
 
-    with subtest("a folder holding another organisation's login is ALERTed, without its address (owner, 0250)"):
+    with subtest("a login of another account, in a folder or in ~/.claude, is ALERTed without its address (owner, 0250)"):
         machine.succeed("systemctl reset-failed")
-        as_alice(f"printf '%s' '{{\"oauthAccount\":{{\"emailAddress\":\"ten@other.example.org\"}}}}' > {acc}/example.com/ten/.claude.json")
+        login = lambda path, addr: as_alice(f"printf '%s' '{{\"oauthAccount\":{{\"emailAddress\":\"{addr}\"}}}}' > {path}")
+        # Another organisation, with a dot and a plus before the @ (security #8).
+        login(f"{acc}/example.com/ten/.claude.json", "t.en+x@other.example.org")
+        # A neighbour of the same organisation (the architect's call).
+        login(f"{acc}/example.com/one/.claude.json", "ten@example.com")
+        # The plain ~/.claude account, checked against the label map's home line.
+        as_alice(f"printf 'home alice@example.com\\n' > {h}/claude-account-labels && chmod 600 {h}/claude-account-labels")
+        login(f"{h}/.claude.json", "bob@example.com")
+        # A folder with its own login stays silent.
+        login(f"{acc}/example.com/new/.claude.json", "new@example.com")
         machine.succeed("systemctl start claude-accounts-binds-alice.service")
-        machine.wait_until_succeeds("journalctl -u claude-accounts-check-alice --no-pager | grep -q 'ALERT.*ten@example.com.*another organisation'", timeout=30)
-        machine.fail("journalctl -u claude-accounts-check-alice --no-pager | grep -q 'ALERT.*one@example.com.*another organisation'")
-        machine.fail("journalctl --no-pager | grep -q 'ten@other.example.org'")
+        check_log = lambda: machine.succeed("journalctl -u claude-accounts-check-alice --no-pager -o cat")
+        machine.wait_until_succeeds("journalctl -u claude-accounts-check-alice --no-pager | grep -q 'ALERT.*ten@example: its folder holds another account.s login'", timeout=30)
+        out = check_log()
+        assert "one@example: its folder holds another account's login" in out, out
+        assert "~/.claude holds another account's login" in out, out
+        assert "new@example: its folder holds" not in out, out
+        for addr in ["t.en+x@other.example.org", "other.example.org", "bob@example.com"]:
+            machine.fail(f"journalctl --no-pager | grep -qF '{addr}'")
 
     with subtest("prepare failing before binds ever ran settles, not loops (AC8p)"):
         # As at a boot where binds hasn't run yet: no state folder. A plain file where the accounts
