@@ -32,6 +32,38 @@ use rustix::mount::{self, MoveMountFlags, OpenTreeFlags};
 const MAX_BYTES: u64 = 4096;
 /// The accounts file's line cap.
 const MAX_LINES: usize = 64;
+/// A login record's size cap, in bytes.
+const MAX_LOGIN_BYTES: u64 = 8 << 20;
+
+/// The domain of the login an account's folder holds: the first `"emailAddress"` value in its
+/// `.claude.json`, which must be a regular file of his under the cap and parse as an `AccountId`.
+/// `None` when there's no login yet (an empty folder asks to log in) or the record can't be read.
+fn login_domain(home: &layout::Home, id: &AccountId) -> Option<String> {
+    let fd = home.account_login(id)?;
+    let st = fs::fstat(&fd).ok()?;
+    let ok = FileType::from_raw_mode(st.st_mode).is_file()
+        && st.st_uid == home.uid()
+        && u64::try_from(st.st_size).is_ok_and(|n| n <= MAX_LOGIN_BYTES);
+    if !ok {
+        return None;
+    }
+    let mut text = String::new();
+    std::fs::File::from(fd)
+        .take(MAX_LOGIN_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    let key = "\"emailAddress\"";
+    let rest = &text[text.find(key)? + key.len()..];
+    let rest = rest
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start()
+        .strip_prefix('"')?;
+    let value = &rest[..rest.find('"')?];
+    AccountId::parse(&value.to_ascii_lowercase())
+        .ok()
+        .map(|login| login.domain)
+}
 
 /// A Claude account, written `account@domain`, kept on disk at `<domain>/<account>`.
 ///
@@ -183,6 +215,14 @@ mod layout {
                 self.open_beneath(&rel, OFlags::PATH | OFlags::DIRECTORY),
                 Err(e) if e == rustix::io::Errno::NOENT
             )
+        }
+
+        /// An account folder's login record, `.claude.json`, opened like the accounts file: beneath the
+        /// home, no link, non-blocking (owner, decisions 0250: a login in the wrong place must show).
+        pub(super) fn account_login(&self, id: &AccountId) -> Option<OwnedFd> {
+            let rel = format!(".claude/accounts/{}/{}/.claude.json", id.domain, id.account);
+            self.open_beneath(&rel, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY)
+                .ok()
         }
     }
 }
@@ -426,6 +466,14 @@ fn main() -> ExitCode {
             Ok(Line::Active(id)) if check => {
                 if home.account_projects(&id).as_ref().and_then(mount_root) != Some(true) {
                     unbound.push(id.to_string());
+                }
+                // A login of another organisation in this folder never passes quietly (owner, 0250).
+                // Only the folder's own id and the other side's label are printed, never the address.
+                if let Some(other) = login_domain(&home, &id).filter(|d| *d != id.domain) {
+                    let label = other.split('.').next().unwrap_or_default();
+                    println!(
+                        "ALERT claude-account-binds: {id}: its folder holds another organisation's login ({label})"
+                    );
                 }
             }
             Ok(Line::Active(id)) if home.account_projects_missing(&id) => {

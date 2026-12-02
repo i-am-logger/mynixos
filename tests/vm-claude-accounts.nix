@@ -208,6 +208,14 @@ pkgs.testers.runNixOSTest {
         assert sum("evil@example.com" in l for l in alerts) == 1, f"the bad entry's ALERT: {alerts}"
         assert not any("@example.com" in l and "evil" not in l for l in alerts), f"a good account ALERTed: {alerts}"
 
+    with subtest("a folder holding another organisation's login is ALERTed, without its address (owner, 0250)"):
+        machine.succeed("systemctl reset-failed")
+        as_alice(f"printf '%s' '{{\"oauthAccount\":{{\"emailAddress\":\"ten@other.example.org\"}}}}' > {acc}/example.com/ten/.claude.json")
+        machine.succeed("systemctl start claude-accounts-binds-alice.service")
+        machine.wait_until_succeeds("journalctl -u claude-accounts-check-alice --no-pager | grep -q 'ALERT.*ten@example.com.*another organisation'", timeout=30)
+        machine.fail("journalctl -u claude-accounts-check-alice --no-pager | grep -q 'ALERT.*one@example.com.*another organisation'")
+        machine.fail("journalctl --no-pager | grep -q 'ten@other.example.org'")
+
     with subtest("prepare failing before binds ever ran settles, not loops (AC8p)"):
         # As at a boot where binds hasn't run yet: no state folder. A plain file where the accounts
         # folder should be makes prepare fail.
