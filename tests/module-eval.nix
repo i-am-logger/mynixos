@@ -1124,8 +1124,9 @@ in
         # own helpersBin, so nothing here needs to place it. What IS worth
         # pinning is that we did not override extraRuntimes: that option
         # replaces rather than appends, so setting it would silently drop runc
-        # as a fallback. nixpkgs' default is [ runc ].
-        && runtimeNames == [ "runc" ]
+        # as a fallback. nixpkgs' default is [ ] since the 2026-12 nixpkgs (it was
+        # [ runc ]): podman's package carries its runtimes itself.
+        && runtimeNames == [ ]
         && lib.elem "crun" pkgNames
         && lib.elem ".local/share/containers" features.userDirectories
         && !(lib.elem ".docker" features.userDirectories)
