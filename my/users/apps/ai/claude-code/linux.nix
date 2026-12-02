@@ -41,6 +41,8 @@ in
 app // {
   config = lib.mkMerge [
     app.config
+    # Accounts from a private file, keyed account@domain (AC8).
+    (import ./accounts-file.nix { inherit config lib pkgs; })
     # The move (0251): once, at boot, on the folders' real home (the persist root on
     # impermanence), each old ~/.claude-<name> becomes ~/.claude/accounts/<name>, and each retired
     # one goes to ~/.claude/archive/accounts/<date>/<name>. Never a delete. If an account has both

@@ -443,6 +443,11 @@
         vm-claude-projects-binds = import ./tests/vm-claude-projects-binds.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # Claude accounts keyed account@domain from a private file (AC8):
+        #   nix build .#tests.<system>.vm-claude-accounts -L
+        vm-claude-accounts = import ./tests/vm-claude-accounts.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # sshd starts on an empty /persist; its host key survives a reboot (SSH1):
         #   nix build .#tests.<system>.vm-ssh-host-keys -L
         vm-ssh-host-keys = import ./tests/vm-ssh-host-keys.nix {

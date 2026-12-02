@@ -95,6 +95,42 @@ in
               path segment and unique. An empty list changes nothing.
             '';
           };
+
+          accountsFile = lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "/.+");
+            default = null;
+            example = "/home/alice/Code/secrets/claude-accounts";
+            description = ''
+              The private list of Claude accounts, read at run time (decision
+              0250). A string, never a Nix path value, so the file never enters
+              the store. One line per account: `account@domain`, then `active`
+              or `retired` (blank lines and `#` comments allowed). The account
+              has no dot, the domain has one; lower-case letters, digits, `.`,
+              `-` and `_` only. An active account's folder is
+              ~/.claude/accounts/<domain>/<account>/, and its `projects` is a
+              bind of ~/.claude/projects (with that mount's own flags) made by a root helper
+              from descriptors and only ever added, so editing the file adds
+              binds live and leaves the others alone. A retired one is moved, as
+              the user, to ~/.claude/archive/accounts/<date>/<domain>/<account>:
+              log out of it first, or its token stays valid in the archive. The
+              file must be beneath the user's home, a regular file of mode 0600,
+              at most 64 lines. Set, it replaces `accounts`, `retiredAccounts`
+              and `accountProjects`.
+            '';
+          };
+
+          accountsMapFile = lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "/.+");
+            default = null;
+            description = ''
+              A one-time map for `accountsFile`, a string like it: one line per
+              old folder, `<bare-name> account@domain`. The move step renames
+              ~/.claude/accounts/<bare-name> to its domain folder (no-replace,
+              same file system), then rewrites paths to the old folder inside
+              plugins/known_marketplaces.json (whole paths only; the original is
+              archived first). A line whose old folder is gone changes nothing.
+            '';
+          };
         };
       };
 

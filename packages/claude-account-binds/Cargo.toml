@@ -1,0 +1,26 @@
+[package]
+name = "claude-account-binds"
+version = "0.1.0"
+edition = "2024"
+description = "Bind ~/.claude/projects onto each Claude account's projects, from descriptors (mynixos AC8)"
+publish = false
+
+[dependencies]
+# openat2, statx, fstatvfs, open_tree and move_mount, all safe. No mount_setattr in 1.1.6; see main.rs.
+rustix = { version = "=1.1.6", default-features = false, features = ["fs", "mount", "std"] }
+
+# cops' lint subset for a small binary; clippy's all and pedantic denied.
+[lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+[profile.release]
+panic = "abort"
