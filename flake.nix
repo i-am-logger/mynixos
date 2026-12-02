@@ -30,13 +30,12 @@
 
     # Runtime theme management.
     #
-    # A TAG, not a branch. It tracked hud-live because
-    # programs.vogix.behavior.input.kbLayout existed only there, so a master pin
-    # did not evaluate on any host -- but a branch pin means the input moves
-    # under the lock whenever someone pushes, and what a host runs stops being
-    # what the lock says. hud-live has landed; this follows releases now.
+    # A commit, never a branch: a branch pin moves the input under the lock
+    # whenever someone pushes, and what a host runs stops being what the lock
+    # says. vogix master at its 1.0.0-unstable restart (decisions 0192), which
+    # has no tag yet (rule 10).
     vogix = {
-      url = "github:i-am-logger/vogix/vogix-v0.16.1";
+      url = "github:i-am-logger/vogix/4b9a6417596b9cb9beb15e8fa6e1eeea1b094e78"; # no tag on the locked commit (rule 10)
       inputs = {
         nixpkgs.follows = "nixpkgs";
         home-manager.follows = "home-manager";
