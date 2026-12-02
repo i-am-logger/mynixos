@@ -343,18 +343,17 @@ cluster may assume one architecture.
 
 ## Repo gates
 
-Confirmed against CLAUDE.md, `flake.nix`, `treefmt.nix` and the CI workflow. A change to the cluster domain
+Confirmed against CLAUDE.md, `flake.nix` and `treefmt.nix`. mynixos has no GitHub Actions (docs/nix-rules.md rule 17). A change to the cluster domain
 passes all of these before it is proposed.
 
 - **C51.** `nix fmt` leaves the tree unchanged. treefmt runs `nixpkgs-fmt`, `shfmt`, `shellcheck` and
   `yamlfmt` (`treefmt.nix:5-28`), surfaced as `checks.<system>.formatting` (`flake.nix:330`).
 - **C52.** **statix and deadnix are the same gate as `nix fmt`**, not separate ones: both are treefmt
-  programs (`treefmt.nix:13-20`), and they were deliberately folded in so that `nix fmt` locally and CI
-  cannot disagree about whether the tree is clean (`.github/workflows/ci-and-release.yml:53-57`). Running
-  them separately is fine; expecting a separate CI job is stale.
+  programs (`treefmt.nix:13-20`), and they were deliberately folded in so that `nix fmt` and the checks
+  cannot disagree about whether the tree is clean. Running them separately is fine.
 - **C53.** `nix flake check` passes. It is declared for `x86_64-linux` and `aarch64-linux` only
   (`flake.nix:114-120`) and it runs the whole check suite plus `checks.pre-commit`, the git-hooks bundle
-  (`flake.nix:330-332`, `flake.nix:147-158`). CI runs exactly this (`.github/workflows/ci-and-release.yml:58-59`).
+  (`flake.nix:330-332`, `flake.nix:147-158`). The pre-push guard runs exactly this at the pushed commit.
 - **C54.** `tests/user-option-reach.nix` passes — which it will only if **C4** was honoured.
 - **C55.** A **booting VM test** covers the cluster. The VM tests live under `tests`, not `checks`, so
   `nix flake check` stays light and KVM-free, and are run on demand with
@@ -366,10 +365,9 @@ passes all of these before it is proposed.
   hosts. It is `nix build /etc/nixos#nixosConfigurations.yoga.config.system.build.toplevel` and the same for
   `skyspy-dev` (`/etc/nixos/flake.nix:91-99`). The in-repo `rebuild-system` / `build-system` /
   `test-system` scripts build only the machine they run on
-  (`my/system/scripts/default.nix:239-256`), so nothing automates this: it is an explicit command, and CI
-  does not enforce it.
-- **C57.** `scripts/module-coverage.sh --lcov` runs in CI (`.github/workflows/ci-and-release.yml:72-73`),
-  so a new module directory with no test shows up as uncovered rather than passing silently.
+  (`my/system/scripts/default.nix:239-256`), so nothing automates this: it is an explicit command.
+- **C57.** `scripts/module-coverage.sh --lcov`, run by hand, shows a new module directory with no test as
+  uncovered rather than passing silently. No gate runs it.
 - **C58.** The MTU number from **C18** must be asserted by something a gate runs — the VM test of **C55**
   is the natural home. Prose in this file is not a gate.
 

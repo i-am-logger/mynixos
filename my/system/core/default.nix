@@ -43,7 +43,7 @@ in
             vendorName = "mynixos";
 
             # Additional os-release fields for mynixos branding
-            # Override VERSION and PRETTY_NAME to use mynixos version from release-please
+            # Override VERSION and PRETTY_NAME to use the mynixos version from version.txt
             extraOSReleaseArgs = {
               HOME_URL = "https://github.com/i-am-logger/mynixos";
               VENDOR_URL = "https://github.com/i-am-logger/mynixos";
@@ -51,7 +51,7 @@ in
               SUPPORT_URL = "https://github.com/i-am-logger/mynixos/discussions";
               BUG_REPORT_URL = "https://github.com/i-am-logger/mynixos/issues";
               ANSI_COLOR = "0;38;2;126;186;228";
-              # Override version fields with mynixos version from release-please
+              # Override version fields with the mynixos version from version.txt
               VERSION = "${mynixosVersion} (Bootstrapper)";
               VERSION_ID = mynixosVersion;
               VERSION_CODENAME = "bootstrapper";

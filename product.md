@@ -222,23 +222,17 @@ nothing writes an option that does not exist on darwin.
 - **`formatter`, `devShells`, `apps`** -- also `aarch64-darwin`. None of them builds a NixOS system, and this repo is edited from a Mac.
 - **`tests`** -- the heavy booting VM test, kept out of `checks` so `nix flake check` stays light and KVM-free.
 
-### CI/CD Pipeline
+### Checks and releases
 
-Single workflow (`ci-and-release.yml`) on every PR and push to master:
+No GitHub Actions and no release-please (docs/nix-rules.md rule 17).
 
-1. **Nix Flake Check** -- `nix flake check --print-build-logs` (includes treefmt formatting and the pre-commit hooks)
-2. **Nix Lint** -- `statix check .` + `deadnix --fail .`
-3. **Module Coverage** -- `scripts/module-coverage.sh --lcov`, uploaded to Codecov. It scrapes `platforms/*.nix` for imported module paths, since that is where modules are actually imported.
-4. **Release Please** -- Automated versioning and changelog on master, after the three above
-
-Pre-commit hooks (via git-hooks.nix): treefmt, statix, deadnix.
-
-### Release Management
-
-- **release-please** with manifest-based config
-- Conventional commits drive versioning (feat = minor, fix = patch, refactor = minor)
-- Version tracked in `version.txt` and `.release-please-manifest.json`
-- Changelog sections: Features, Bug Fixes, Code Refactoring, Documentation, Miscellaneous
+- **Pre-commit hooks** (via git-hooks.nix): treefmt, statix, deadnix.
+- **Pre-push guard** (`.git/hooks/pre-push`): builds `packages/*`, evaluates the real hosts, builds
+  ads-dev1's toplevel, and runs `nix flake check` at the pushed commit.
+- **Module coverage**: `scripts/module-coverage.sh --lcov`, run by hand. It scrapes `platforms/*.nix`
+  for imported module paths, since that is where modules are actually imported.
+- **Releases** are cut by hand: the version is in `version.txt` (1.0.0-unstable for now), with
+  conventional commits and `CHANGELOG.md`.
 
 ### External Dependencies
 
