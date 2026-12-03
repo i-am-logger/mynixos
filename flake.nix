@@ -538,6 +538,11 @@
         vm-signing-service = import ./tests/vm-signing-service.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # sops-nix decrypts a secret sealed to a hybrid post-quantum age recipient:
+        #   nix build .#tests.<system>.vm-sops-age-pq -L
+        vm-sops-age-pq = import ./tests/vm-sops-age-pq.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # The Radicle forge end to end: two VMs on an isolated net (a private
         # network by construction), seed + CI + a workstation profile pushing:
         #   nix build .#tests.<system>.vm-radicle -L
