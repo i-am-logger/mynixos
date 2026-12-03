@@ -32,6 +32,71 @@ in
       (name: userCfg:
         let
           hasYubikeys = (length userCfg.yubikeys) > 0;
+          # Smart GPG wrapper that detects which YubiKey is available; git and
+          # jj name it by store path, so an older one on a PATH is never used.
+          gpgSmart = pkgs.writeShellScriptBin "gpg-smart" ''
+            #!/usr/bin/env bash
+
+            # Ask the card once, with the same gpg this script signs with,
+            # and pick the key by the card's serial. When no known card
+            # answers, stop: plain gpg with the e-mail would ask for
+            # another key's card.
+            serial=$(${pkgs.gnupg}/bin/gpg --card-status 2>/dev/null \
+              | ${pkgs.gawk}/bin/awk -F': *' '/^Serial number/ { print $2; exit }')
+            case "$serial" in
+            ${concatMapStringsSep "\n" (yk: ''
+              ${escapeShellArg yk.serial}) YUBIKEY_ID=${escapeShellArg yk.keyId} ;;
+            '') userCfg.yubikeys}
+              *)
+                echo "gpg-smart: no known security key answered (card serial: ''${serial:-none}; known: ${concatMapStringsSep " " (yk: yk.serial) userCfg.yubikeys}). Plug in one of these keys and retry; if it is plugged in, restart scdaemon: gpgconf --kill scdaemon" >&2
+                exit 2
+                ;;
+            esac
+
+            # Replace any --local-user with email with our key ID
+            args=()
+            skip_next=false
+            for arg in "$@"; do
+              if [ "$skip_next" = true ]; then
+                # Skip the email argument and replace with our key ID
+                args+=("$YUBIKEY_ID")
+                skip_next=false
+                continue
+              fi
+
+              if [[ "$arg" == "--local-user" ]]; then
+                args+=("$arg")
+                skip_next=true
+                continue
+              elif [[ "$arg" == --local-user=* ]]; then
+                # Replace the whole argument
+                args+=("--local-user=$YUBIKEY_ID")
+                continue
+              elif [[ "$arg" == "-u" ]]; then
+                args+=("$arg")
+                skip_next=true
+                continue
+              elif [[ "$arg" =~ ^-.*u$ ]]; then
+                # Handle combined arguments like -bsau
+                other_flags="''${arg%u}"
+                if [[ "$other_flags" != "-" ]]; then
+                  args+=("$other_flags")
+                fi
+                args+=("--local-user")
+                skip_next=true
+                continue
+              fi
+
+              args+=("$arg")
+            done
+
+            # If no --local-user was specified, add it
+            if [[ "$*" != *"--local-user"* && "$*" != *"-u"* && "$*" != *u ]]; then
+              args=("--local-user" "$YUBIKEY_ID" "''${args[@]}")
+            fi
+
+            exec ${pkgs.gnupg}/bin/gpg "''${args[@]}"
+          '';
         in
         mkIf hasYubikeys {
           # Install YubiKey-related packages. Password managers are not key
@@ -39,70 +104,7 @@ in
           home = {
             packages = with pkgs; [
 
-              # Smart GPG wrapper that detects which YubiKey is available
-              (pkgs.writeShellScriptBin "gpg-smart" ''
-                #!/usr/bin/env bash
-
-                # Ask the card once, with the same gpg this script signs with,
-                # and pick the key by the card's serial. When no known card
-                # answers, stop: plain gpg with the e-mail would ask for
-                # another key's card (SIGN2).
-                serial=$(${pkgs.gnupg}/bin/gpg --card-status 2>/dev/null \
-                  | ${pkgs.gawk}/bin/awk -F': *' '/^Serial number/ { print $2; exit }')
-                case "$serial" in
-                ${concatMapStringsSep "\n" (yk: ''
-                  ${escapeShellArg yk.serial}) YUBIKEY_ID=${escapeShellArg yk.keyId} ;;
-                '') userCfg.yubikeys}
-                  *)
-                    echo "gpg-smart: no known security key answered (card serial: ''${serial:-none}; known: ${concatMapStringsSep " " (yk: yk.serial) userCfg.yubikeys}). Plug in one of these keys and retry; if it is plugged in, restart scdaemon: gpgconf --kill scdaemon" >&2
-                    exit 2
-                    ;;
-                esac
-
-                # Replace any --local-user with email with our key ID
-                args=()
-                skip_next=false
-                for arg in "$@"; do
-                  if [ "$skip_next" = true ]; then
-                    # Skip the email argument and replace with our key ID
-                    args+=("$YUBIKEY_ID")
-                    skip_next=false
-                    continue
-                  fi
-
-                  if [[ "$arg" == "--local-user" ]]; then
-                    args+=("$arg")
-                    skip_next=true
-                    continue
-                  elif [[ "$arg" == --local-user=* ]]; then
-                    # Replace the whole argument
-                    args+=("--local-user=$YUBIKEY_ID")
-                    continue
-                  elif [[ "$arg" == "-u" ]]; then
-                    args+=("$arg")
-                    skip_next=true
-                    continue
-                  elif [[ "$arg" =~ ^-.*u$ ]]; then
-                    # Handle combined arguments like -bsau
-                    other_flags="''${arg%u}"
-                    if [[ "$other_flags" != "-" ]]; then
-                      args+=("$other_flags")
-                    fi
-                    args+=("--local-user")
-                    skip_next=true
-                    continue
-                  fi
-
-                  args+=("$arg")
-                done
-
-                # If no --local-user was specified, add it
-                if [[ "$*" != *"--local-user"* && "$*" != *"-u"* && "$*" != *u ]]; then
-                  args=("--local-user" "$YUBIKEY_ID" "''${args[@]}")
-                fi
-
-                exec ${pkgs.gnupg}/bin/gpg "''${args[@]}"
-              '')
+              gpgSmart
             ];
 
             file = {
@@ -260,9 +262,9 @@ in
               settings = {
                 gpg = {
                   # Use smart wrapper that detects available YubiKey
-                  program = "gpg-smart";
+                  program = "${gpgSmart}/bin/gpg-smart";
                   openpgp = {
-                    program = "gpg-smart";
+                    program = "${gpgSmart}/bin/gpg-smart";
                   };
                 };
               };
@@ -281,7 +283,7 @@ in
                   # first, and gnupg then demands THAT card regardless of which
                   # one is inserted. Route it through the wrapper git already
                   # uses, so on every host the inserted card picks the key.
-                  backends.gpg.program = "gpg-smart";
+                  backends.gpg.program = "${gpgSmart}/bin/gpg-smart";
                 };
               };
             };

@@ -2663,6 +2663,39 @@ in
       touch $out
     '';
 
+  # git and jj name gpg-smart by its store path (SIGN3), so a session whose
+  # PATH still holds an older wrapper signs with the current one.
+  gpg-smart-absolute-program = evalAssert "gpg-smart-absolute-program"
+    {
+      networking.hostName = "test-gpg-smart-path";
+      my = {
+        hardware.securityKeys.yubico.enable = true;
+        users.shelluser = {
+          fullName = "Shell User";
+          description = "shell";
+          email = "shell@example.com";
+          yubikeys = [{
+            serial = "111";
+            keyId = "AWAY";
+            fingerprint = "F111";
+            sshKeygrip = "G111";
+            sshPublicKey = "ssh-ed25519 AWAY";
+            publicKeyPath = ./module-eval.nix;
+            u2fKeyHandle = "H111";
+            u2fPublicKey = "P111";
+          }];
+        };
+      };
+    }
+    (config:
+      let
+        programs = config.home-manager.users.shelluser.programs;
+        isStorePath = p: lib.hasPrefix "${builtins.storeDir}/" p && lib.hasSuffix "/bin/gpg-smart" p;
+      in
+      isStorePath programs.git.settings.gpg.program
+      && isStorePath programs.git.settings.gpg.openpgp.program
+      && isStorePath programs.jujutsu.settings.signing.backends.gpg.program);
+
   # With a security key on the host, the greeter's auth stack must carry
   # pam_u2f NON-interactively (touch-to-login; SDDM cannot answer the
   # interactive "press ENTER" conversation), ordered AFTER unix so a typed
