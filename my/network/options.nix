@@ -8,6 +8,24 @@
       options = {
         openssh = {
           enable = lib.mkEnableOption "OpenSSH server (pubkey-only, no root login)";
+
+          keyExchangeAlgorithms = lib.mkOption {
+            type = lib.types.nonEmptyListOf (lib.types.enum [
+              "mlkem768x25519-sha256"
+              "sntrup761x25519-sha512"
+              "sntrup761x25519-sha512@openssh.com"
+              "mlkem768nistp256-sha256"
+              "curve25519-sha256"
+              "curve25519-sha256@libssh.org"
+            ]);
+            # The same sntrup761 exchange is named twice: OpenSSH 9.0 to 9.8 clients know only the
+            # @openssh.com name.
+            default = [ "mlkem768x25519-sha256" "sntrup761x25519-sha512" "sntrup761x25519-sha512@openssh.com" ];
+            description = ''
+              Key exchanges sshd accepts, most preferred first. The default is hybrid post-quantum only,
+              so a client that offers none of these cannot connect.
+            '';
+          };
         };
 
         headscale = {

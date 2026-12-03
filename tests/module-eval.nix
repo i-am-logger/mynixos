@@ -2696,6 +2696,72 @@ in
       && isStorePath programs.git.settings.gpg.openpgp.program
       && isStorePath programs.jujutsu.settings.signing.backends.gpg.program);
 
+  # sshd accepts only hybrid post-quantum key exchange by default and offers an
+  # ssh-mldsa44-ed25519 host key beside the ed25519 one; both host keys persist.
+  openssh-post-quantum = evalClauses "openssh-post-quantum"
+    {
+      networking.hostName = "test-openssh-pq";
+      my.network.openssh.enable = true;
+    }
+    (config:
+      let
+        inherit (config.services.openssh) hostKeys settings;
+        systemFiles = config.my.system.persistence.features.systemFiles;
+        mldsaPath = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+      in
+      {
+        keyExchangeHybridOnly = settings.KexAlgorithms
+          == [ "mlkem768x25519-sha256" "sntrup761x25519-sha512" "sntrup761x25519-sha512@openssh.com" ];
+        mldsaHostKey = builtins.elem { path = mldsaPath; type = "mldsa44-ed25519"; } hostKeys;
+        ed25519HostKeyKept = builtins.elem { path = "/etc/ssh/ssh_host_ed25519_key"; type = "ed25519"; } hostKeys;
+        mldsaHostKeyPersisted = builtins.elem mldsaPath systemFiles && builtins.elem "${mldsaPath}.pub" systemFiles;
+      });
+
+  # tailscale is 1.106.3 or later (hybrid ML-KEM-768 WireGuard handshakes). The version must
+  # reach the binary's stamp and the vendor hash must reach the Go modules, or a build of the
+  # old modules would pass as the new release.
+  tailscale-hybrid-handshakes = evalClauses "tailscale-hybrid-handshakes"
+    { networking.hostName = "test-tailscale-version"; }
+    (config:
+      let
+        package = config.services.tailscale.package;
+        nixpkgsVendorHash = "sha256-IJ0m56UP0RyMBE5eQeQ082EMJZfvrgE37lfPHE2ujCA=";
+      in
+      {
+        versionAtLeast = lib.versionAtLeast package.version "1.106.3";
+        versionStamped = builtins.elem "-X tailscale.com/version.longStamp=${package.version}" package.ldflags
+          && builtins.elem "-X tailscale.com/version.shortStamp=${package.version}" package.ldflags;
+        vendorHashReachesModules = package.goModules.outputHash == package.vendorHash
+          && package.vendorHash != nixpkgsVendorHash;
+      });
+
+  # The opposite: a host that lists its own key exchanges gets exactly those, and
+  # a name OpenSSH doesn't offer fails to evaluate. The valid control evaluates
+  # first, so "the option does not exist" cannot pass as a refusal.
+  openssh-key-exchange-choice =
+    let
+      evalWith = keyExchangeAlgorithms: (lib.nixosSystem {
+        inherit specialArgs;
+        modules = baseModules ++ [
+          baseConfig
+          {
+            networking.hostName = "test-openssh-kex";
+            my.network.openssh = { enable = true; inherit keyExchangeAlgorithms; };
+          }
+        ];
+      }).config;
+      read = keyExchangeAlgorithms: builtins.tryEval
+        (builtins.deepSeq (evalWith keyExchangeAlgorithms).services.openssh.settings.KexAlgorithms true);
+      widened = [ "mlkem768x25519-sha256" "curve25519-sha256" ];
+    in
+    if !(read widened).success then builtins.throw "FAIL: module-eval-openssh-key-exchange-choice -- valid control did not evaluate"
+    else if (evalWith widened).services.openssh.settings.KexAlgorithms != widened
+    then builtins.throw "FAIL: module-eval-openssh-key-exchange-choice -- the host's list was not used"
+    else if (read [ "diffie-hellman-group1-sha1" ]).success
+    then builtins.throw "FAIL: module-eval-openssh-key-exchange-choice -- an unknown key exchange was accepted"
+    else if (read [ ]).success then builtins.throw "FAIL: module-eval-openssh-key-exchange-choice -- an empty list was accepted"
+    else pkgs.runCommand "module-eval-openssh-key-exchange-choice" { } "echo PASS: openssh-key-exchange-choice; touch $out";
+
   # With a security key on the host, the greeter's auth stack must carry
   # pam_u2f NON-interactively (touch-to-login; SDDM cannot answer the
   # interactive "press ENTER" conversation), ordered AFTER unix so a typed

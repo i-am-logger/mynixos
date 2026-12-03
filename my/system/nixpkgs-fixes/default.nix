@@ -19,6 +19,7 @@ let
     (import ./lean.nix)
     (import ./nix-lock-stale.nix)
     (import ./gptfdisk-fsync.nix)
+    (import ./tailscale.nix)
   ];
 in
 {
