@@ -354,6 +354,11 @@
             inherit lib nixpkgs system self inputs;
           };
 
+          # The dev workspace's stdlib exports workspace.env and puts extraPackages on PATH.
+          devenvWorkspaceTest = import ./tests/devenv-workspace.nix {
+            inherit lib nixpkgs system self inputs;
+          };
+
           # A signing service: its key delivery, account, socket and refusals.
           signingServiceTests = import ./tests/signing-service.nix {
             inherit lib nixpkgs system self inputs;
@@ -384,6 +389,7 @@
         // mkSystemTests
         // darwinSmokeTests
         // devenvLockPatchTest
+        // devenvWorkspaceTest
         // secretsStorePolicyTests
         // signingServiceTests
         // ociPlatformTests

@@ -39,6 +39,24 @@
             so none of them enters the system closure.
           '';
         };
+        env = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          example = { TEAM_ORGS = "logger=example.com"; };
+          description = ''
+            Variables exported inside the workspace by direnv's stdlib, each
+            value shell-escaped.
+          '';
+        };
+        extraPackages = lib.mkOption {
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+          example = lib.literalExpression "[ pkgs.team ]";
+          description = ''
+            Packages put on PATH inside the workspace by direnv's stdlib, for
+            ones devenv's nixpkgs doesn't carry (a flake's own package).
+          '';
+        };
       };
     };
   };
@@ -46,6 +64,8 @@
     let
       ws = cfg.workspace;
       root = "${config.users.users.${name}.home or "/home/${name}"}/${ws.directory}";
+      exports = lib.concatStrings (lib.mapAttrsToList (n: v: "export ${n}=${lib.escapeShellArg v}\n") ws.env);
+      extraPath = lib.concatMapStrings (p: "PATH_add ${p}/bin\n") ws.extraPackages;
     in
     lib.mkMerge [
       { home.packages = [ pkgs.devenv ]; }
@@ -83,6 +103,7 @@
                 if [ -d ${root}/.devenv/profile/bin ]; then
                   PATH_add ${root}/.devenv/profile/bin
                 fi
+                ${exports}${extraPath}
                 ;;
             esac
           '';
