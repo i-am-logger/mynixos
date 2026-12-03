@@ -716,18 +716,18 @@
         "vogix16-themes": "vogix16-themes"
       },
       "locked": {
-        "lastModified": 1796234048,
-        "narHash": "sha256-yqn9IfnqSBRM4sEjrdW3EO2wpKZDAXLH6lW2iffDbMs=",
-        "owner": "i-am-logger",
-        "repo": "vogix",
-        "rev": "4b9a6417596b9cb9beb15e8fa6e1eeea1b094e78",
-        "type": "github"
+        "lastModified": 1796261043,
+        "narHash": "sha256-R/Vb6yTxXUpFW/YXfiS+ntr6KFQPVxQvb/QuvYVocMQ=",
+        "ref": "HEAD",
+        "rev": "4a8fc91fd9ae1bae581af6ffdd85fa4af9553c3c",
+        "revCount": 534,
+        "type": "git",
+        "url": "file:///home/logger/Code/logger/vogix"
       },
       "original": {
-        "owner": "i-am-logger",
-        "repo": "vogix",
-        "rev": "4b9a6417596b9cb9beb15e8fa6e1eeea1b094e78",
-        "type": "github"
+        "rev": "4a8fc91fd9ae1bae581af6ffdd85fa4af9553c3c",
+        "type": "git",
+        "url": "file:///home/logger/Code/logger/vogix"
       }
     },
     "vogix16-themes": {
