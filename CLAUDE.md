@@ -15,14 +15,13 @@ size is pinned in `docs/claude-md-budget` (at most 4096): it only shrinks, and a
 - VM tests on demand: `nix build .#tests.x86_64-linux.<vm-system|vm-login|vm-radicle> -L`.
 - `checks`/`tests` exist for x86_64-linux and aarch64-linux only; the Mac has `nix fmt` and `nix develop`.
 
-## Gate and releases (until cops)
+## Gate and releases
 
 - One shared checkout, used by several sessions: commit with a pathspec (`git commit -- <paths>`), never the
   whole index, no worktrees or clones.
 - `.git/hooks/pre-push` builds `packages/*` (scripts/build-packages.sh), evaluates the 4 real hosts
   (flake/scripts/check-hosts.sh) and builds ads-dev1's toplevel. Eval tests don't prove a host builds.
-- Releases: the release-please PR, merged once master CI is green; tags `mynixos-vX.Y.Z`. Both go when the
-  repo moves to cops (docs/nix-rules.md rule 17).
+- Releases: the release-please PR, merged once master CI is green; tags `mynixos-vX.Y.Z`.
 
 ## Assembly (lib/mkSystem.nix)
 

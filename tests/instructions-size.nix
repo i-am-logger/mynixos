@@ -18,7 +18,7 @@ let
   budget = lib.toInt (lib.trim (read "docs/claude-md-budget"));
   homePath = text: builtins.match ".*(/home/[a-z]|/Users/[A-Za-z]|~/).*" (lib.replaceStrings [ "\n" ] [ " " ] text) != null;
   rulesImport = "@docs/nix-rules.md";
-  rulesSha256 = "4fc6cb1e71b061bf1304e6292d64ff1ce68478a19eb9fd89fff39677873945c5";
+  rulesSha256 = "4d0c07ad5642b635df47edc09a40ab7d46ee892419852a89320559c5c88c9382";
   firstLine = path: builtins.head (lib.splitString "\n" (read path));
 
   failures =

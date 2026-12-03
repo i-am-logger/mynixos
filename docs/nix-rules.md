@@ -60,9 +60,8 @@ number; a rule without one doesn't belong here.
     change. A type test runs its accessor on a valid config first, so "the option does not exist" can't
     pass as a refusal. A policy test is paired with its opposite (`tests/type-validation.nix`,
     `tests/secrets-store-policy.nix`).
-17. **Checks and releases go through cops** (releasable's [watch] under `devenv up`): no GitHub Actions,
-    no release-please or release-plz, no pull requests. statix, deadnix and the formatter run as watch
-    checks (decisions 0153, 0159).
+17. **Checks run locally** (`nix flake check`): no GitHub Actions, no release-please or release-plz, no
+    pull requests. statix, deadnix and the formatter run as flake checks (decisions 0153, 0159).
 18. **`nix flake check` stays light and needs no KVM.** VM tests sit under the `tests` output and are built
     on demand (`flake.nix`, `tests` output).
 
