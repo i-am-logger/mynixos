@@ -2597,6 +2597,72 @@ in
         touch $out
       '';
 
+  # gpg-smart (SIGN2) asks the card once, with its own absolute gpg, picks the
+  # key by the card's serial, and stops with an error when no known card
+  # answers: it never falls back to plain gpg, which asks for another card.
+  # The stub gpg stands in for gnupg; nothing signs.
+  gpg-smart-card-pick =
+    let
+      stubGpg = pkgs.writeShellScriptBin "gpg" ''
+        if [ "$1" = --card-status ]; then
+          echo card-status >> "$STUB_LOG"
+          [ -n "$STUB_SERIAL" ] || { echo "gpg: selecting card failed: Card removed" >&2; exit 2; }
+          echo "Reader ...........: Yubico YubiKey 111"
+          echo "Serial number ....: $STUB_SERIAL"
+          exit 0
+        fi
+        echo "sign $*" >> "$STUB_LOG"
+      '';
+      key = serial: keyId: {
+        inherit serial keyId;
+        fingerprint = "F${serial}";
+        sshKeygrip = "G${serial}";
+        sshPublicKey = "ssh-ed25519 ${keyId}";
+        publicKeyPath = ./module-eval.nix;
+        u2fKeyHandle = "H${serial}";
+        u2fPublicKey = "P${serial}";
+      };
+      inherit ((lib.nixosSystem {
+        inherit specialArgs;
+        modules = baseModules ++ [
+          baseConfig
+          {
+            networking.hostName = "test-gpg-smart";
+            nixpkgs.overlays = [ (_: _: { gnupg = stubGpg; }) ];
+            my = {
+              hardware.securityKeys.yubico.enable = true;
+              users.shelluser = {
+                fullName = "Shell User";
+                description = "shell";
+                email = "shell@example.com";
+                yubikeys = [ (key "111" "AWAY") (key "222" "HERE") ];
+              };
+            };
+          }
+        ];
+      })) config;
+      gpgSmart = lib.findFirst (p: (p.name or "") == "gpg-smart")
+        (builtins.throw "FAIL: module-eval-gpg-smart-card-pick -- no gpg-smart package")
+        config.home-manager.users.shelluser.home.packages;
+    in
+    pkgs.runCommand "module-eval-gpg-smart-card-pick" { } ''
+      set -u
+      run() { : > log; STUB_LOG=$PWD/log STUB_SERIAL="$1" ${gpgSmart}/bin/gpg-smart -bsau shell@example.com 2> err; }
+      fail() { echo "FAIL: gpg-smart-card-pick -- $1"; cat log err; exit 1; }
+      run 222 || fail "card 222 did not sign"
+      grep -q "^sign .*--local-user HERE" log && ! grep -q "example.com" log || fail "card 222 did not pick HERE"
+      [ "$(grep -c card-status log)" = 1 ] || fail "the card was asked more than once"
+      run 111 || fail "card 111 did not sign"
+      grep -q "^sign .*--local-user AWAY" log && ! grep -q "example.com" log || fail "card 111 did not pick AWAY"
+      for serial in "" 999; do
+        if run "$serial"; then fail "card '$serial' signed instead of stopping"; fi
+        ! grep -q '^sign' log || fail "card '$serial' fell back to plain gpg"
+        grep -q "gpg-smart: no known security key" err || fail "card '$serial' gave no clear message"
+      done
+      echo "PASS: gpg-smart-card-pick"
+      touch $out
+    '';
+
   # With a security key on the host, the greeter's auth stack must carry
   # pam_u2f NON-interactively (touch-to-login; SDDM cannot answer the
   # interactive "press ENTER" conversation), ordered AFTER unix so a typed

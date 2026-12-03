@@ -43,17 +43,21 @@ in
               (pkgs.writeShellScriptBin "gpg-smart" ''
                 #!/usr/bin/env bash
 
-                # Detect which YubiKey is available and use the correct key
+                # Ask the card once, with the same gpg this script signs with,
+                # and pick the key by the card's serial. When no known card
+                # answers, stop: plain gpg with the e-mail would ask for
+                # another key's card (SIGN2).
+                serial=$(${pkgs.gnupg}/bin/gpg --card-status 2>/dev/null \
+                  | ${pkgs.gawk}/bin/awk -F': *' '/^Serial number/ { print $2; exit }')
+                case "$serial" in
                 ${concatMapStringsSep "\n" (yk: ''
-                  if gpg --card-status 2>/dev/null | grep -q "${yk.serial}"; then
-                    YUBIKEY_ID="${yk.keyId}"
-                  fi
+                  ${escapeShellArg yk.serial}) YUBIKEY_ID=${escapeShellArg yk.keyId} ;;
                 '') userCfg.yubikeys}
-
-                if [[ -z "$YUBIKEY_ID" ]]; then
-                  # No YubiKey detected, use default GPG behavior
-                  exec ${pkgs.gnupg}/bin/gpg "$@"
-                fi
+                  *)
+                    echo "gpg-smart: no known security key answered (card serial: ''${serial:-none}; known: ${concatMapStringsSep " " (yk: yk.serial) userCfg.yubikeys}). Plug in one of these keys and retry; if it is plugged in, restart scdaemon: gpgconf --kill scdaemon" >&2
+                    exit 2
+                    ;;
+                esac
 
                 # Replace any --local-user with email with our key ID
                 args=()
