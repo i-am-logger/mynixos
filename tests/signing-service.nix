@@ -61,6 +61,32 @@ let
     );
 in
 {
+  # The keygen makes an ssh-mldsa44-ed25519 key, moves an older ed25519 key aside (kept,
+  # not deleted), and keeps its key on a second run. A switch doesn't rerun it, so no
+  # signature is cut off; a host rotates at its next boot or keygen restart.
+  signing-service-keygen-mldsa =
+    pkgs.runCommand "signing-service-keygen-mldsa" { nativeBuildInputs = [ pkgs.openssh ]; } ''
+      set -eu
+      keytype() { cut -d' ' -f1 "$1/key.pub"; }
+      fail() { echo "FAIL: signing-service-keygen-mldsa -- $*"; exit 1; }
+
+      fresh=$TMPDIR/fresh; mkdir "$fresh"
+      STATE_DIRECTORY=$fresh ${keygen.ExecStart}
+      [ "$(keytype "$fresh")" = ssh-mldsa44-ed25519 ] || fail "a new key is $(keytype "$fresh")"
+      first=$(ssh-keygen -lf "$fresh/key.pub")
+      STATE_DIRECTORY=$fresh ${keygen.ExecStart}
+      [ "$(ssh-keygen -lf "$fresh/key.pub")" = "$first" ] || fail "a second run changed the key"
+
+      old=$TMPDIR/old; mkdir "$old"
+      ssh-keygen -q -t ed25519 -N "" -f "$old/key"
+      oldprint=$(ssh-keygen -lf "$old/key.pub")
+      STATE_DIRECTORY=$old ${keygen.ExecStart}
+      [ "$(keytype "$old")" = ssh-mldsa44-ed25519 ] || fail "an ed25519 key was not rotated"
+      [ -e "$old/ed25519-key" ] && [ "$(ssh-keygen -lf "$old/ed25519-key.pub")" = "$oldprint" ] \
+        || fail "the old ed25519 key was not kept"
+      echo PASS; touch $out
+    '';
+
   signing-service-accepts-valid = check "accepts-valid"
     (ourFailures service == [ ])
     "a complete service raised an assertion: ${toString (ourFailures service)}";

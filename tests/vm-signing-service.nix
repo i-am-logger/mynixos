@@ -257,10 +257,11 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl stop held-connection")
 
     with subtest("the key reached no other place"):
-        # The key's first body line is the same in every unencrypted ed25519 key,
-        # and the next holds the public key; lines 4 and 5 are its own secret.
-        for line in [4, 5]:
-            body = machine.succeed(f"sed -n {line}p /var/lib/signing-tool/key").strip()
+        # The secret sits at the end of the key's body, after the public key: the
+        # two full lines before the last body line are its own secret.
+        for back in [3, 2]:
+            body = machine.succeed(
+                f"grep -v -- ----- /var/lib/signing-tool/key | tail -n {back} | head -n 1").strip()
             assert len(body) == 70, body
             machine.succeed(f"grep -qF -- '{body}' /var/lib/signing-tool/key")
             machine.fail(f"grep -rFl --exclude-dir=signing-tool -- '{body}' /etc /var/lib /tmp /var/tmp /home")
