@@ -35,7 +35,7 @@
     # says. vogix master at its 1.0.0-unstable restart (decisions 0192), which
     # has no tag yet (rule 10).
     vogix = {
-      url = "git+file:///home/logger/Code/logger/vogix?rev=4a8fc91fd9ae1bae581af6ffdd85fa4af9553c3c"; # the local checkout, committed state (owner, 0296 Changes 12-03: "point mynixos to local vogix")
+      url = "git+file:///home/logger/Code/logger/vogix?rev=4a8fc91fd9ae1bae581af6ffdd85fa4af9553c3c"; # the local checkout, committed state
       inputs = {
         nixpkgs.follows = "nixpkgs";
         home-manager.follows = "home-manager";
