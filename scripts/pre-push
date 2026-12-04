@@ -27,6 +27,16 @@ if [ -z "$guard" ]; then
   exit 1
 fi
 
+# The mynixos commit the flake pins. The flake is checked as it is today, and today's flake may
+# set options a commit before its pin doesn't have yet, so such a commit keeps its own checks
+# but not the hosts': no host consumes it. A push whose history lacks the pin is refused, since
+# the flake can't vouch for it.
+pin=$(jq -r '.nodes.mynixos.locked.rev // empty' "$flake/flake.lock" 2>/dev/null)
+if [ -z "$pin" ]; then
+  echo "pre-push: refused, no mynixos rev pinned in $flake/flake.lock." >&2
+  exit 1
+fi
+
 # One commit's checks, on its own export (and its flake check from git).
 check_commit() {
   local sha=$1 tree log flakeref short
@@ -56,6 +66,10 @@ check_commit() {
     echo "pre-push: refused, nix flake check fails at $short (log $log). Fix forward, then push." >&2
     return 1
   fi
+  if ! git -C "$top" merge-base --is-ancestor "$pin" "$sha" 2>/dev/null; then
+    echo "pre-push: $short is before the flake's mynixos pin $pin, so its hosts are not checked." >&2
+    return 0
+  fi
   # check-hosts.sh builds ads-dev1, yoga and skyspy-dev and evaluates the Mac
   # (flake bf94bda), so a build-only break fails here (PP1d).
   echo "pre-push: building ads-dev1, yoga, skyspy-dev and evaluating aether5d-dev at $short ..." >&2
@@ -68,6 +82,10 @@ check_commit() {
 checked=0
 while read -r _local_ref sha _remote_ref remote_sha; do
   [ "$sha" = "$zero" ] && continue # a delete: nothing to check
+  if ! git -C "$top" merge-base --is-ancestor "$pin" "$sha" 2>/dev/null; then
+    echo "pre-push: refused, the flake's mynixos pin $pin is not in the history of $sha." >&2
+    exit 1
+  fi
   # Every commit the push adds, oldest first (PP1c): a red commit under a
   # green tip would otherwise reach origin. A new ref adds what no remote has
   # yet; if that's nothing, its tip is still checked.

@@ -32,6 +32,17 @@ cat >"$scratch/Code/logger/flake/scripts/check-hosts.sh" <<EOF
 echo "\$1" >> "$scratch/checked"
 EOF
 chmod +x "$scratch/bin/nix"
+# The flake's lock file names the mynixos commit it pins.
+pin_flake() {
+  printf '{"nodes":{"mynixos":{"locked":{"rev":"%s"}}}}\n' "$1" >"$scratch/Code/logger/flake/flake.lock"
+}
+run_hook() {
+  rm -f "$scratch/checked" "$scratch/nix.log"
+  (cd "$top" && echo "refs/heads/master $sha refs/heads/master $base" |
+    PATH="$scratch/bin:$PATH" HOME="$scratch" \
+      PRE_PUSH_EXPORTS="$scratch/exports" bash "$hook" 2>"$scratch/hook.log")
+}
+pin_flake "$base"
 
 # Run from the shared checkout, where HEAD and the working tree are not HEAD~1.
 (cd "$top" && echo "refs/heads/master $sha refs/heads/master $base" |
@@ -86,4 +97,33 @@ head -1 "$log" | grep -q "nix flake check git+file://$top?rev=$sha" ||
     echo "FAIL: the log's first line is not the command: $(head -1 "$log")"
     exit 1
   }
+
+fail=0
+# A commit before the flake's pin keeps its own flake check but skips the hosts, and a line
+# names the pin: today's flake may set options that commit doesn't have yet.
+pin_flake "$sha"
+if ! run_hook; then
+  echo "FAIL: the hook refused a push whose tip is the pin: $(cat "$scratch/hook.log")"
+  fail=1
+elif [ "$(cat "$scratch/checked" 2>/dev/null)" != "$scratch/exports/$sha" ]; then
+  echo "FAIL: the hosts were checked before the pin, or not at it: $(tr '\n' ' ' <"$scratch/checked")"
+  fail=1
+elif ! grep -q "$(git -C "$top" rev-parse --short "$mid").*$sha" "$scratch/hook.log"; then
+  echo "FAIL: no line says HEAD~2 skipped the hosts and names the pin"
+  fail=1
+elif ! grep -q "^flake check git+file://$top?rev=$mid$" "$scratch/nix.log"; then
+  echo "FAIL: HEAD~2's own flake check was skipped"
+  fail=1
+fi
+# A pin outside the pushed history can't vouch for the push: refused, naming the pin.
+outside=$(git -C "$top" rev-parse HEAD)
+pin_flake "$outside"
+if run_hook; then
+  echo "FAIL: the hook accepted a push whose history lacks the flake's pin"
+  fail=1
+elif ! grep -q "refused.*$outside" "$scratch/hook.log"; then
+  echo "FAIL: the refusal doesn't name the pin: $(cat "$scratch/hook.log")"
+  fail=1
+fi
+[ "$fail" = 0 ] || exit 1
 echo "PASS: pre-push-hook"
