@@ -543,6 +543,11 @@
         vm-sops-age-pq = import ./tests/vm-sops-age-pq.nix {
           inherit self inputs system lib nixpkgs;
         };
+        # An ML-DSA user key logs in over SSH; sudo through the agent refuses it:
+        #   nix build .#tests.<system>.vm-pq-user-keys -L
+        vm-pq-user-keys = import ./tests/vm-pq-user-keys.nix {
+          inherit self inputs system lib nixpkgs;
+        };
         # The Radicle forge end to end: two VMs on an isolated net (a private
         # network by construction), seed + CI + a workstation profile pushing:
         #   nix build .#tests.<system>.vm-radicle -L
