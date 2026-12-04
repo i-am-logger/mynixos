@@ -59,9 +59,14 @@ let
   # The key is ssh-mldsa44-ed25519. A key of another type (ed25519, made before) is moved
   # aside to ed25519-key, kept rather than deleted, and a new key is made. The keygen
   # doesn't rerun on a switch, so a host rotates at its next boot or keygen restart.
+  # Only a rotation stopped between its two moves leaves key with no key.pub (a new key's
+  # public half is in place before it), so the next run finishes that rotation first.
   keygen = name: pkgs.writeShellScript "signing-${name}-keygen" ''
     set -eu
     cd "$STATE_DIRECTORY"
+    if [ -e key ] && [ ! -e key.pub ] && [ -e ed25519-key.pub ] && [ ! -e ed25519-key ]; then
+      ${pkgs.coreutils}/bin/mv key ed25519-key
+    fi
     if [ -e key ] && [ "$(${pkgs.coreutils}/bin/cut -d' ' -f1 key.pub)" != ssh-mldsa44-ed25519 ]; then
       ${pkgs.coreutils}/bin/mv key.pub ed25519-key.pub
       ${pkgs.coreutils}/bin/mv key ed25519-key

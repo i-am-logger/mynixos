@@ -84,6 +84,15 @@ in
       [ "$(keytype "$old")" = ssh-mldsa44-ed25519 ] || fail "an ed25519 key was not rotated"
       [ -e "$old/ed25519-key" ] && [ "$(ssh-keygen -lf "$old/ed25519-key.pub")" = "$oldprint" ] \
         || fail "the old ed25519 key was not kept"
+
+      # A rotation that stopped after moving the public half aside, before the private half.
+      crash=$TMPDIR/crash; mkdir "$crash"
+      ssh-keygen -q -t ed25519 -N "" -f "$crash/key"
+      mv "$crash/key.pub" "$crash/ed25519-key.pub"
+      STATE_DIRECTORY=$crash ${keygen.ExecStart} || fail "an interrupted rotation stops the keygen"
+      [ "$(keytype "$crash")" = ssh-mldsa44-ed25519 ] || fail "an interrupted rotation ended with no ML-DSA key"
+      [ "$(ssh-keygen -y -f "$crash/ed25519-key" | cut -d' ' -f1,2)" = "$(cut -d' ' -f1,2 "$crash/ed25519-key.pub")" ] \
+        || fail "an interrupted rotation lost the old pair"
       echo PASS; touch $out
     '';
 
